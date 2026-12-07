@@ -1,5 +1,20 @@
 # Changelog
 
+## CP-003 — 2026-12-07
+
+### Added
+
+- `mh-mcp`: multi-connector manager over the canonical AMF MCP gateway and
+  `DurableGuard`. Multiple inbound clients and outbound endpoints, runtime
+  registration, independent bearers, ceilings, quotas, approval separate from
+  discovery, and inert authorized tool calls.
+
+### Not included
+
+- Authenticated TLS MCP, live SSDB connector persistence, external client
+  acceptance, hybrid handshake, QUIC, ZERO, Terminal V4, multi-host acceptance,
+  signed releases.
+
 ## CP-002 — 2026-12-07
 
 Laboratory increment on CP-001. Not production-approved. Two-host acceptance

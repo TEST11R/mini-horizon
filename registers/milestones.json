@@ -1,5 +1,5 @@
 {
-  "checkpoint": "CP-002",
+  "checkpoint": "CP-003",
   "qualified": false,
   "production_approved": false,
   "two_host_acceptance": false,
@@ -106,9 +106,9 @@
     {
       "id": "M14",
       "name": "Reusable multi-MCP connector manager (AMF integration)",
-      "status": "not-implemented",
+      "status": "partial",
       "qualified": false,
-      "notes": "Owner-requested priority: independent development access before Shellway expiry. Mini Horizon owns lifecycle and composition; reuse canonical AMF MCP gateway, registry, HTTP/stdio adapters and DurableGuard. No application-specific provider allowlist or singleton connector. Terminal owns Ship policy and management UI. This is a required open milestone, not implementation evidence.",
+      "notes": "In-process connector manager is implemented and tested: two inbound clients, two outbound endpoints, a third endpoint added at runtime, shared-bearer rejection, discovery without approval, explicit approval, AMF DurableGuard replay, cross-connector denial, ceiling denial, rotation, revocation of one client, cancellation, quota, and reconnect delay. Not authenticated TLS. Not a live SSDB registry. Not an external MCP client. Not ANP or ZERO execution. Tool calls stay inert.",
       "requirements": [
         "Multiple simultaneous independently authenticated inbound MCP clients, including unknown conforming clients; one shared gateway may serve many independent connector identities.",
         "Register multiple independent outbound MCP server instances, including user-provided conforming endpoints; support protocol negotiation, discovery and explicit approval without hardcoded providers. Bound network destinations and untrusted metadata; never execute discovered tools merely because they are advertised.",

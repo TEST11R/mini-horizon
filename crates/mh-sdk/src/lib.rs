@@ -2,7 +2,7 @@
 
 //! Composition root for embedded, sidecar and federated modes.
 //!
-//! `production` refuses to construct a runtime. CP-002 has no qualified
+//! `production` refuses to construct a runtime. CP-003 has no qualified
 //! hybrid transport, ZERO executor, or live SSDB engine.
 
 use mh_agent::AgentDirectory;

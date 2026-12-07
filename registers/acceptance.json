@@ -1,5 +1,5 @@
 {
-  "checkpoint": "CP-002",
+  "checkpoint": "CP-003",
   "section": 17,
   "name": "two-host end-to-end acceptance",
   "satisfied": false,
@@ -21,7 +21,10 @@
     "two logical streams on one laboratory TCP connection stay independent",
     "relay selection fails over inside one application and does not pick another application",
     "loopback inspection API returns fresh policy, then fails closed when the link is dropped",
-    "a non-loopback inspection bind is refused"
+    "a non-loopback inspection bind is refused",
+    "two inbound MCP clients and two outbound endpoints, plus a third endpoint registered at runtime",
+    "MCP discovery does not approve a tool; an approved call is inert until DurableGuard accepts it; replay is denied",
+    "shared bearer, cross-connector token, ceiling, quota, rotation, revocation and cancellation fail closed"
   ],
   "not_demonstrated": [
     "QUIC",
@@ -31,11 +34,11 @@
     "canonical ANP data plane",
     "live SSDB engine",
     "ZERO execution",
-    "MCP remote tool call",
+    "MCP remote tool call over authenticated TLS",
+    "M14 live SSDB registry and an external MCP client",
+    "M14 qualified remote filesystem or command execution",
     "Arcum Terminal V4",
     "two independent hosts",
-    "signed release",
-    "M14: simultaneous independent inbound MCP clients and outbound arbitrary conforming MCP servers, dynamic discovery and per-connector lifecycle/authorization with live SSDB",
-    "M14: authenticated TLS MCP gateway with real external client and qualified remote device operations"
+    "signed release"
   ]
 }

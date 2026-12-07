@@ -429,6 +429,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "mh-mcp"
+version = "0.1.0"
+dependencies = [
+ "amf-contracts",
+ "amf-core",
+ "amf-guard",
+ "mh-amf",
+ "mh-contracts",
+ "mh-session",
+ "serde_json",
+]
+
+[[package]]
 name = "mh-profile"
 version = "0.1.0"
 dependencies = [

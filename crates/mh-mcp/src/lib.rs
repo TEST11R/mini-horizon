@@ -1,0 +1,841 @@
+#![forbid(unsafe_code)]
+
+//! Multi-MCP connector manager.
+//!
+//! Mini Horizon owns connector identity, ceilings, quotas and approval.
+//! Protocol parsing and tool-call shaping stay in canonical `amf_core::mcp_gateway`.
+//! Authorization of a shaped call stays in AMF `DurableGuard`.
+//!
+//! Discovery does not approve a tool. A tool call returned by the gateway is
+//! inert until this manager checks the connector ceiling and the guard.
+//! Nothing here executes a filesystem or shell operation.
+//!
+//! The registry is process memory. It is not a live SSDB engine, not TLS,
+//! and not canonical ANP.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use amf_contracts::{sha256_digest, Identifier, InvocationScope};
+use amf_core::mcp_gateway::{
+    McpGateway, McpGatewayOutcome, McpProtocolError, McpServerInfo, McpToolDescriptor,
+};
+use amf_guard::Denial;
+use mh_amf::{grant_for, LaboratoryGuard};
+use mh_session::Reconnect;
+use serde_json::{json, Value};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Ceiling {
+    pub read: bool,
+    pub write: bool,
+    pub execute: bool,
+}
+
+impl Ceiling {
+    pub const fn none() -> Self {
+        Self {
+            read: false,
+            write: false,
+            execute: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum McpError {
+    InvalidName,
+    Collision,
+    SharedBearer,
+    Unknown,
+    CrossApplication,
+    CrossTenant,
+    CrossConnector,
+    Expired,
+    Revoked,
+    Disabled,
+    Cancelled,
+    Ceiling,
+    Quota,
+    Unapproved,
+    Protocol,
+    Guard(Denial),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Dispatch {
+    /// Gateway response such as `tools/list`. Not an execution.
+    Discovery(Value),
+    /// Guard accepted the inert tool call. No side effect was run.
+    InertAuthorized { tool: String, operation: String },
+}
+
+struct Inbound {
+    app: String,
+    tenant: String,
+    bearer: String,
+    credential_version: u64,
+    expires_at_unix: u64,
+    revoked: bool,
+    enabled: bool,
+    cancelled: bool,
+    ceiling: Ceiling,
+    quota: u32,
+}
+
+struct ToolMeta {
+    description: String,
+    read_only: bool,
+}
+
+struct Outbound {
+    app: String,
+    tenant: String,
+    gateway: McpGateway,
+    approved: BTreeSet<String>,
+    schemas: BTreeMap<String, ToolMeta>,
+    catalogue_revision: u64,
+    enabled: bool,
+    reconnect: Reconnect,
+}
+
+/// Many inbound clients and many outbound endpoints. There is no singleton.
+pub struct ConnectorManager {
+    inbounds: BTreeMap<(String, String, String), Inbound>,
+    outbounds: BTreeMap<(String, String, String), Outbound>,
+    bearers: BTreeSet<String>,
+}
+
+pub struct RegisterInbound {
+    pub app: String,
+    pub tenant: String,
+    pub id: String,
+    pub token: String,
+    pub expires_at_unix: u64,
+    pub ceiling: Ceiling,
+    pub quota: u32,
+}
+
+pub struct CallRequest<'a> {
+    pub app: &'a str,
+    pub tenant: &'a str,
+    pub inbound: &'a str,
+    pub token: &'a str,
+    pub credential_version: u64,
+    pub outbound: &'a str,
+    pub now_unix: u64,
+    pub payload: &'a [u8],
+    pub nonce: [u8; 16],
+    pub expires_at_unix: u64,
+    pub policy_revision: u64,
+}
+
+impl ConnectorManager {
+    pub fn new() -> Self {
+        Self {
+            inbounds: BTreeMap::new(),
+            outbounds: BTreeMap::new(),
+            bearers: BTreeSet::new(),
+        }
+    }
+
+    pub fn register_inbound(&mut self, reg: RegisterInbound) -> Result<(), McpError> {
+        let bearer = sha256_digest(reg.token.as_bytes());
+        if !self.bearers.insert(bearer.clone()) {
+            return Err(McpError::SharedBearer);
+        }
+        let key = key(&reg.app, &reg.tenant, &reg.id)?;
+        if self.inbounds.contains_key(&key) {
+            self.bearers.remove(&bearer);
+            return Err(McpError::Collision);
+        }
+        self.inbounds.insert(
+            key,
+            Inbound {
+                app: reg.app,
+                tenant: reg.tenant,
+                bearer,
+                credential_version: 1,
+                expires_at_unix: reg.expires_at_unix,
+                revoked: false,
+                enabled: true,
+                cancelled: false,
+                ceiling: reg.ceiling,
+                quota: reg.quota,
+            },
+        );
+        Ok(())
+    }
+
+    /// Any conforming endpoint name. Nothing is hardcoded to a provider.
+    pub fn register_outbound(&mut self, app: &str, tenant: &str, id: &str) -> Result<(), McpError> {
+        let key = key(app, tenant, id)?;
+        if self.outbounds.contains_key(&key) {
+            return Err(McpError::Collision);
+        }
+        let gateway = McpGateway::new(
+            McpServerInfo {
+                name: "mh-mcp".into(),
+                version: "0.1.0".into(),
+            },
+            [],
+        )
+        .map_err(|_| McpError::InvalidName)?;
+        self.outbounds.insert(
+            key,
+            Outbound {
+                app: app.to_owned(),
+                tenant: tenant.to_owned(),
+                gateway,
+                approved: BTreeSet::new(),
+                schemas: BTreeMap::new(),
+                catalogue_revision: 1,
+                enabled: true,
+                reconnect: Reconnect::new(1_500),
+            },
+        );
+        Ok(())
+    }
+
+    /// Advertisement only. The tool is not approved and not executable.
+    pub fn advertise(
+        &mut self,
+        app: &str,
+        tenant: &str,
+        outbound: &str,
+        name: &str,
+        description: &str,
+        read_only: bool,
+    ) -> Result<u64, McpError> {
+        let key = key(app, tenant, outbound)?;
+        let endpoint = self.outbounds.get_mut(&key).ok_or(McpError::Unknown)?;
+        let descriptor = McpToolDescriptor {
+            name: name.to_owned(),
+            description: description.to_owned(),
+            input_schema: json!({"type": "object"}),
+            read_only,
+        };
+        let meta = ToolMeta {
+            description: description.to_owned(),
+            read_only,
+        };
+        if let Some(previous) = endpoint.schemas.get(name) {
+            endpoint
+                .gateway
+                .remove_tool(name)
+                .map_err(|_| McpError::Protocol)?;
+            if previous.description != meta.description || previous.read_only != meta.read_only {
+                endpoint.approved.remove(name);
+            }
+        }
+        endpoint
+            .gateway
+            .register_tool(descriptor)
+            .map_err(|_| McpError::Protocol)?;
+        endpoint.schemas.insert(name.to_owned(), meta);
+        endpoint.catalogue_revision = endpoint.catalogue_revision.saturating_add(1);
+        Ok(endpoint.catalogue_revision)
+    }
+
+    pub fn approve(
+        &mut self,
+        app: &str,
+        tenant: &str,
+        outbound: &str,
+        tool: &str,
+    ) -> Result<(), McpError> {
+        let key = key(app, tenant, outbound)?;
+        let endpoint = self.outbounds.get_mut(&key).ok_or(McpError::Unknown)?;
+        if !endpoint.schemas.contains_key(tool) {
+            return Err(McpError::Unknown);
+        }
+        endpoint.approved.insert(tool.to_owned());
+        Ok(())
+    }
+
+    pub fn revoke_inbound(&mut self, app: &str, tenant: &str, id: &str) -> Result<(), McpError> {
+        let inbound = self.inbound_mut(app, tenant, id)?;
+        inbound.revoked = true;
+        Ok(())
+    }
+
+    pub fn rotate_inbound(&mut self, app: &str, tenant: &str, id: &str) -> Result<u64, McpError> {
+        let inbound = self.inbound_mut(app, tenant, id)?;
+        inbound.credential_version = inbound.credential_version.saturating_add(1);
+        Ok(inbound.credential_version)
+    }
+
+    pub fn set_enabled(
+        &mut self,
+        app: &str,
+        tenant: &str,
+        outbound: &str,
+        enabled: bool,
+    ) -> Result<(), McpError> {
+        let key = key(app, tenant, outbound)?;
+        let endpoint = self.outbounds.get_mut(&key).ok_or(McpError::Unknown)?;
+        endpoint.enabled = enabled;
+        Ok(())
+    }
+
+    pub fn cancel_inbound(&mut self, app: &str, tenant: &str, id: &str) -> Result<(), McpError> {
+        let inbound = self.inbound_mut(app, tenant, id)?;
+        inbound.cancelled = true;
+        Ok(())
+    }
+
+    pub fn note_disconnect(
+        &mut self,
+        app: &str,
+        tenant: &str,
+        outbound: &str,
+    ) -> Result<u64, McpError> {
+        let key = key(app, tenant, outbound)?;
+        let endpoint = self.outbounds.get_mut(&key).ok_or(McpError::Unknown)?;
+        Ok(endpoint.reconnect.next_delay_ms(0))
+    }
+
+    pub fn dispatch(
+        &mut self,
+        request: CallRequest<'_>,
+        guard: &LaboratoryGuard,
+    ) -> Result<Dispatch, McpError> {
+        self.authenticate(&request)?;
+        let out_key = key(request.app, request.tenant, request.outbound)?;
+        let step = {
+            let endpoint = self.outbounds.get(&out_key).ok_or(McpError::Unknown)?;
+            if endpoint.app != request.app {
+                return Err(McpError::CrossApplication);
+            }
+            if endpoint.tenant != request.tenant {
+                return Err(McpError::CrossTenant);
+            }
+            if !endpoint.enabled {
+                return Err(McpError::Disabled);
+            }
+            match endpoint
+                .gateway
+                .handle_stateless(request.payload)
+                .map_err(map_protocol)?
+            {
+                McpGatewayOutcome::Response(value) => Step::Discover(value),
+                McpGatewayOutcome::ToolCall(call) => {
+                    if !endpoint.approved.contains(&call.tool_name) {
+                        return Err(McpError::Unapproved);
+                    }
+                    let read_only = endpoint
+                        .schemas
+                        .get(&call.tool_name)
+                        .ok_or(McpError::Unknown)?
+                        .read_only;
+                    Step::Invoke {
+                        tool: call.tool_name,
+                        operation: call.operation,
+                        argument_digest: call.argument_digest,
+                        read_only,
+                    }
+                }
+                McpGatewayOutcome::NotificationAccepted
+                | McpGatewayOutcome::SubscriptionListen { .. }
+                | McpGatewayOutcome::Cancellation { .. } => return Err(McpError::Protocol),
+            }
+        };
+        match step {
+            Step::Discover(value) => {
+                self.charge(&request)?;
+                Ok(Dispatch::Discovery(value))
+            }
+            Step::Invoke {
+                tool,
+                operation,
+                argument_digest,
+                read_only,
+            } => {
+                let ceiling = self
+                    .inbounds
+                    .get(&key(request.app, request.tenant, request.inbound)?)
+                    .ok_or(McpError::Unknown)?
+                    .ceiling;
+                if read_only && !ceiling.read || !read_only && !ceiling.execute {
+                    return Err(McpError::Ceiling);
+                }
+                let scope = InvocationScope {
+                    tenant: Identifier::parse(request.tenant).map_err(|_| McpError::InvalidName)?,
+                    caller: Identifier::parse(request.inbound)
+                        .map_err(|_| McpError::InvalidName)?,
+                    service: Identifier::parse(request.outbound)
+                        .map_err(|_| McpError::InvalidName)?,
+                    operation: Identifier::parse_operation(&operation)
+                        .map_err(|_| McpError::InvalidName)?,
+                    argument_digest,
+                    expires_at_unix: request.expires_at_unix,
+                    nonce: request.nonce,
+                    policy_revision: request.policy_revision,
+                };
+                guard
+                    .authorize(&scope, request.now_unix)
+                    .map_err(McpError::Guard)?;
+                self.charge(&request)?;
+                Ok(Dispatch::InertAuthorized { tool, operation })
+            }
+        }
+    }
+
+    fn authenticate(&self, request: &CallRequest<'_>) -> Result<(), McpError> {
+        let inbound = self
+            .inbounds
+            .get(&key(request.app, request.tenant, request.inbound)?)
+            .ok_or(McpError::Unknown)?;
+        if inbound.app != request.app {
+            return Err(McpError::CrossApplication);
+        }
+        if inbound.tenant != request.tenant {
+            return Err(McpError::CrossTenant);
+        }
+        let presented = sha256_digest(request.token.as_bytes());
+        if presented != inbound.bearer {
+            return Err(McpError::CrossConnector);
+        }
+        if request.credential_version != inbound.credential_version {
+            return Err(McpError::CrossConnector);
+        }
+        if inbound.revoked {
+            return Err(McpError::Revoked);
+        }
+        if !inbound.enabled {
+            return Err(McpError::Disabled);
+        }
+        if inbound.cancelled {
+            return Err(McpError::Cancelled);
+        }
+        if request.now_unix > inbound.expires_at_unix {
+            return Err(McpError::Expired);
+        }
+        Ok(())
+    }
+
+    fn charge(&mut self, request: &CallRequest<'_>) -> Result<(), McpError> {
+        let inbound = self.inbound_mut(request.app, request.tenant, request.inbound)?;
+        if inbound.quota == 0 {
+            return Err(McpError::Quota);
+        }
+        inbound.quota -= 1;
+        Ok(())
+    }
+
+    fn inbound_mut(&mut self, app: &str, tenant: &str, id: &str) -> Result<&mut Inbound, McpError> {
+        let key = key(app, tenant, id)?;
+        self.inbounds.get_mut(&key).ok_or(McpError::Unknown)
+    }
+}
+
+impl Default for ConnectorManager {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+enum Step {
+    Discover(Value),
+    Invoke {
+        tool: String,
+        operation: String,
+        argument_digest: String,
+        read_only: bool,
+    },
+}
+
+fn key(app: &str, tenant: &str, id: &str) -> Result<(String, String, String), McpError> {
+    for part in [app, tenant, id] {
+        if mh_contracts::BoundedName::parse(part).is_err() {
+            return Err(McpError::InvalidName);
+        }
+    }
+    Ok((app.to_owned(), tenant.to_owned(), id.to_owned()))
+}
+
+fn map_protocol(err: McpProtocolError) -> McpError {
+    let _ = err;
+    McpError::Protocol
+}
+
+pub struct GrantParts<'a> {
+    pub tenant: &'a str,
+    pub inbound: &'a str,
+    pub outbound: &'a str,
+    pub operation: &'a str,
+    pub arguments: &'a Value,
+    pub expires_at_unix: u64,
+    pub nonce: [u8; 16],
+    pub policy_revision: u64,
+}
+
+/// Exposed so a test can build the same grant the guard expects.
+pub fn scope_for_call(parts: GrantParts<'_>) -> Result<InvocationScope, McpError> {
+    let digest = amf_core::json_wire::canonical_json_digest(parts.arguments)
+        .map_err(|_| McpError::Protocol)?;
+    Ok(InvocationScope {
+        tenant: Identifier::parse(parts.tenant).map_err(|_| McpError::InvalidName)?,
+        caller: Identifier::parse(parts.inbound).map_err(|_| McpError::InvalidName)?,
+        service: Identifier::parse(parts.outbound).map_err(|_| McpError::InvalidName)?,
+        operation: Identifier::parse_operation(parts.operation)
+            .map_err(|_| McpError::InvalidName)?,
+        argument_digest: digest,
+        expires_at_unix: parts.expires_at_unix,
+        nonce: parts.nonce,
+        policy_revision: parts.policy_revision,
+    })
+}
+
+pub fn insert_grant(guard: &LaboratoryGuard, scope: InvocationScope) -> Result<(), McpError> {
+    guard
+        .insert(&grant_for(scope))
+        .map_err(|_| McpError::Protocol)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn manager() -> (ConnectorManager, LaboratoryGuard) {
+        let mut manager = ConnectorManager::new();
+        let ceiling = Ceiling {
+            read: true,
+            write: false,
+            execute: true,
+        };
+        manager
+            .register_inbound(RegisterInbound {
+                app: "terminal".into(),
+                tenant: "tenant-a".into(),
+                id: "client-1".into(),
+                token: "token-1".into(),
+                expires_at_unix: 100,
+                ceiling,
+                quota: 4,
+            })
+            .unwrap();
+        manager
+            .register_inbound(RegisterInbound {
+                app: "terminal".into(),
+                tenant: "tenant-a".into(),
+                id: "client-2".into(),
+                token: "token-2".into(),
+                expires_at_unix: 100,
+                ceiling,
+                quota: 4,
+            })
+            .unwrap();
+        manager
+            .register_outbound("terminal", "tenant-a", "endpoint-a")
+            .unwrap();
+        manager
+            .register_outbound("terminal", "tenant-a", "endpoint-b")
+            .unwrap();
+        (manager, LaboratoryGuard::memory())
+    }
+
+    fn list_payload() -> Vec<u8> {
+        serde_json::to_vec(&json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/list",
+            "params": {
+                "_meta": {
+                    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                    "io.modelcontextprotocol/clientCapabilities": {}
+                }
+            }
+        }))
+        .unwrap()
+    }
+
+    fn call_payload(name: &str) -> Vec<u8> {
+        serde_json::to_vec(&json!({
+            "jsonrpc": "2.0",
+            "id": 7,
+            "method": "tools/call",
+            "params": {
+                "_meta": {
+                    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                    "io.modelcontextprotocol/clientCapabilities": {}
+                },
+                "name": name,
+                "arguments": {}
+            }
+        }))
+        .unwrap()
+    }
+
+    fn call<'a>(
+        inbound: &'a str,
+        token: &'a str,
+        version: u64,
+        outbound: &'a str,
+        payload: &'a [u8],
+        nonce: u8,
+    ) -> CallRequest<'a> {
+        CallRequest {
+            app: "terminal",
+            tenant: "tenant-a",
+            inbound,
+            token,
+            credential_version: version,
+            outbound,
+            now_unix: 10,
+            payload,
+            nonce: [nonce; 16],
+            expires_at_unix: 50,
+            policy_revision: 1,
+        }
+    }
+
+    #[test]
+    fn two_clients_and_two_endpoints_do_not_share_authority() {
+        let (mut manager, guard) = manager();
+        assert_eq!(
+            manager.register_inbound(RegisterInbound {
+                app: "terminal".into(),
+                tenant: "tenant-a".into(),
+                id: "client-3".into(),
+                token: "token-1".into(),
+                expires_at_unix: 100,
+                ceiling: Ceiling::none(),
+                quota: 1,
+            }),
+            Err(McpError::SharedBearer)
+        );
+        manager
+            .advertise(
+                "terminal",
+                "tenant-a",
+                "endpoint-a",
+                "lookup",
+                "read a record",
+                true,
+            )
+            .unwrap();
+        manager
+            .advertise(
+                "terminal",
+                "tenant-a",
+                "endpoint-b",
+                "lookup",
+                "read a record",
+                true,
+            )
+            .unwrap();
+        let listed = list_payload();
+        let discovery = manager
+            .dispatch(
+                call("client-1", "token-1", 1, "endpoint-a", &listed, 1),
+                &guard,
+            )
+            .unwrap();
+        assert!(matches!(discovery, Dispatch::Discovery(_)));
+        let payload = call_payload("lookup");
+        assert_eq!(
+            manager.dispatch(
+                call("client-1", "token-1", 1, "endpoint-a", &payload, 2),
+                &guard
+            ),
+            Err(McpError::Unapproved)
+        );
+        manager
+            .approve("terminal", "tenant-a", "endpoint-a", "lookup")
+            .unwrap();
+        let scope = scope_for_call(GrantParts {
+            tenant: "tenant-a",
+            inbound: "client-1",
+            outbound: "endpoint-a",
+            operation: "tools/call:lookup",
+            arguments: &json!({}),
+            expires_at_unix: 50,
+            nonce: [3; 16],
+            policy_revision: 1,
+        })
+        .unwrap();
+        insert_grant(&guard, scope).unwrap();
+        let allowed = manager
+            .dispatch(
+                call("client-1", "token-1", 1, "endpoint-a", &payload, 3),
+                &guard,
+            )
+            .unwrap();
+        assert!(matches!(allowed, Dispatch::InertAuthorized { .. }));
+        assert_eq!(
+            manager.dispatch(
+                call("client-1", "token-1", 1, "endpoint-a", &payload, 3),
+                &guard
+            ),
+            Err(McpError::Guard(Denial::Replay))
+        );
+        assert_eq!(
+            manager.dispatch(
+                call("client-2", "token-1", 1, "endpoint-b", &payload, 4),
+                &guard
+            ),
+            Err(McpError::CrossConnector)
+        );
+        manager
+            .approve("terminal", "tenant-a", "endpoint-b", "lookup")
+            .unwrap();
+        let other = scope_for_call(GrantParts {
+            tenant: "tenant-a",
+            inbound: "client-2",
+            outbound: "endpoint-b",
+            operation: "tools/call:lookup",
+            arguments: &json!({}),
+            expires_at_unix: 50,
+            nonce: [5; 16],
+            policy_revision: 1,
+        })
+        .unwrap();
+        insert_grant(&guard, other).unwrap();
+        assert!(manager
+            .dispatch(
+                call("client-2", "token-2", 1, "endpoint-b", &payload, 5),
+                &guard
+            )
+            .is_ok());
+    }
+
+    #[test]
+    fn unknown_endpoint_schema_change_and_revocation_stay_local() {
+        let (mut manager, guard) = manager();
+        manager
+            .register_outbound("terminal", "tenant-a", "endpoint-c")
+            .unwrap();
+        manager
+            .advertise(
+                "terminal",
+                "tenant-a",
+                "endpoint-c",
+                "lookup",
+                "read a record",
+                true,
+            )
+            .unwrap();
+        manager
+            .approve("terminal", "tenant-a", "endpoint-c", "lookup")
+            .unwrap();
+        let revision = manager
+            .advertise(
+                "terminal",
+                "tenant-a",
+                "endpoint-c",
+                "lookup",
+                "write a record",
+                false,
+            )
+            .unwrap();
+        assert!(revision > 1);
+        let payload = call_payload("lookup");
+        assert_eq!(
+            manager.dispatch(
+                call("client-1", "token-1", 1, "endpoint-c", &payload, 8),
+                &guard
+            ),
+            Err(McpError::Unapproved)
+        );
+        manager
+            .approve("terminal", "tenant-a", "endpoint-c", "lookup")
+            .unwrap();
+        manager
+            .register_inbound(RegisterInbound {
+                app: "terminal".into(),
+                tenant: "tenant-a".into(),
+                id: "reader".into(),
+                token: "token-r".into(),
+                expires_at_unix: 100,
+                ceiling: Ceiling {
+                    read: true,
+                    write: false,
+                    execute: false,
+                },
+                quota: 2,
+            })
+            .unwrap();
+        assert_eq!(
+            manager.dispatch(
+                call("reader", "token-r", 1, "endpoint-c", &payload, 9),
+                &guard
+            ),
+            Err(McpError::Ceiling)
+        );
+        manager
+            .revoke_inbound("terminal", "tenant-a", "client-1")
+            .unwrap();
+        assert_eq!(
+            manager.dispatch(
+                call("client-1", "token-1", 1, "endpoint-a", &list_payload(), 1),
+                &guard
+            ),
+            Err(McpError::Revoked)
+        );
+        assert!(manager
+            .dispatch(
+                call("client-2", "token-2", 1, "endpoint-a", &list_payload(), 2),
+                &guard
+            )
+            .is_ok());
+        assert_eq!(
+            manager
+                .rotate_inbound("terminal", "tenant-a", "client-2")
+                .unwrap(),
+            2
+        );
+        assert_eq!(
+            manager.dispatch(
+                call("client-2", "token-2", 1, "endpoint-a", &list_payload(), 3),
+                &guard
+            ),
+            Err(McpError::CrossConnector)
+        );
+        manager
+            .cancel_inbound("terminal", "tenant-a", "client-2")
+            .unwrap();
+        assert_eq!(
+            manager.dispatch(
+                call("client-2", "token-2", 2, "endpoint-a", &list_payload(), 4),
+                &guard
+            ),
+            Err(McpError::Cancelled)
+        );
+    }
+
+    #[test]
+    fn quota_disconnect_and_foreign_tenant_fail_closed() {
+        let (mut manager, guard) = manager();
+        let listed = list_payload();
+        for nonce in 1..=4 {
+            manager
+                .dispatch(
+                    call("client-1", "token-1", 1, "endpoint-a", &listed, nonce),
+                    &guard,
+                )
+                .unwrap();
+        }
+        assert_eq!(
+            manager.dispatch(
+                call("client-1", "token-1", 1, "endpoint-a", &listed, 9),
+                &guard
+            ),
+            Err(McpError::Quota)
+        );
+        let first = manager
+            .note_disconnect("terminal", "tenant-a", "endpoint-a")
+            .unwrap();
+        let second = manager
+            .note_disconnect("terminal", "tenant-a", "endpoint-a")
+            .unwrap();
+        assert!(second > first);
+        assert_eq!(
+            manager.register_outbound("other", "tenant-b", "endpoint-a"),
+            Ok(())
+        );
+        let mut foreign = call("client-1", "token-1", 1, "endpoint-a", &listed, 1);
+        foreign.tenant = "tenant-b";
+        foreign.app = "other";
+        assert_eq!(manager.dispatch(foreign, &guard), Err(McpError::Unknown));
+    }
+}

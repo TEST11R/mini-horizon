@@ -4,11 +4,19 @@ Native Rust composition runtime for application relays, sessions and
 destination authorization. Central Horizon is the optional control plane.
 Mini Horizon is the application-native engine.
 
-Checkpoint **CP-002** is a laboratory build. It is not production-approved
+Checkpoint **CP-003** is a laboratory build. It is not production-approved
 and it does not satisfy the two-host acceptance gate.
 
-## What is real in CP-002
+## What is real in CP-003
 
+CP-002 remains, plus:
+
+- `mh-mcp`, a connector manager. It is not a second MCP protocol stack.
+  `McpGateway` parses `tools/list` and `tools/call`. `DurableGuard` authorizes
+  the shaped call. Discovery does not approve a tool. An authorized call is
+  inert: no filesystem or command is run.
+- Two inbound clients and more than one outbound endpoint can exist together.
+  A new endpoint can be registered without a code change. Bearers are not shared.
 - Versioned contracts and a profile gate that refuses to downgrade a
   mandatory hybrid profile to laboratory cleartext.
 - Session generation fencing, heartbeat priority, backoff, reconnect
@@ -33,12 +41,10 @@ and it does not satisfy the two-host acceptance gate.
 
 ## What is not claimed
 
-## What is not claimed
-
 - Hybrid TLS (`X25519MLKEM768`), ML-DSA, or any new cryptographic primitive.
 - Canonical ANP. The inspected revision `d1d754c1` still has `ANP_READY` false.
 - QUIC, IPv6 qualification, Windows, or macOS.
-- A live SSDB engine, ZERO isolation, MCP remote acceptance, or Terminal V4.
+- A live SSDB engine, ZERO isolation, authenticated remote MCP, or Terminal V4.
 - Multi-host operation, signed releases, or installers.
 
 `Runtime::production()` returns an error on purpose.
@@ -84,6 +90,7 @@ The fixture grant is public test data. It has no authority outside that process.
 | `crates/mh-ssdb` | Engine non-claim |
 | `crates/mh-sdk` | Composition root |
 | `crates/mh-link` | Laboratory TCP fixture and logical streams |
+| `crates/mh-mcp` | Multi-MCP connector manager over AMF |
 | `crates/horizon-peer` | Laboratory process |
 | `crates/horizon-central` | Status and loopback inspection process |
 

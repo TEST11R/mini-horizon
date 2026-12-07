@@ -1,6 +1,6 @@
 # Dependency register
 
-CP-002 direct dependencies. Transitive crates are locked in `Cargo.lock`.
+CP-003 direct dependencies. Transitive crates are locked in `Cargo.lock`.
 No dependency audit tool was run beyond `cargo` resolving the lockfile.
 No advisory database scan is claimed.
 
