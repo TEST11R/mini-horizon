@@ -77,7 +77,8 @@
       ],
       "source_base": "d0abf87a755c5c9434bd45538ccdace05d195d1d",
       "status": "pending",
-      "environment": "isolated Linux sandbox or authorized Server Lab"
+      "environment": "isolated Linux sandbox or authorized Server Lab",
+      "source_revision": "a2910f691418e8b379d48c17115a05ecd31b0f9d"
     },
     {
       "id": "MH-E02",
@@ -92,7 +93,8 @@
       ],
       "status": "pending",
       "environment": "isolated Linux sandbox or authorized Server Lab",
-      "source_base": "d0abf87a755c5c9434bd45538ccdace05d195d1d"
+      "source_base": "d0abf87a755c5c9434bd45538ccdace05d195d1d",
+      "source_revision": "a2910f691418e8b379d48c17115a05ecd31b0f9d"
     }
   ],
   "source_revision": "26b535917fa22733aa8db98d07b29d19a64f99f8",
@@ -128,6 +130,52 @@
       "scope": "Local Linux sandbox, pre-test compilation with Rust 1.89.0",
       "exit": 101,
       "result": "Cargo could not authenticate to fetch https://github.com/TEST11R/arcum-amf at a71d5aa57d01c752aba6074050e9cb1c13415643. Compilation did not start. Regression test remains pending."
+    },
+    {
+      "ids": [
+        "MH-E01",
+        "MH-E02"
+      ],
+      "source_revision": "a2910f691418e8b379d48c17115a05ecd31b0f9d",
+      "environment": "Local Linux sandbox, Rust 1.89.0",
+      "scope": "Locked workspace build validation. No regression or qualification suite executed.",
+      "command": [
+        "cargo",
+        "+1.89.0",
+        "--config",
+        "/workspace/scratch/mini-horizon-verified-source.toml",
+        "check",
+        "--locked",
+        "--offline",
+        "--workspace"
+      ],
+      "source_provenance": "GitHub connector blobs for TEST11R/arcum-amf at a71d5aa57d01c752aba6074050e9cb1c13415643 validated with git hash-object against the recursive Git tree. Cargo directory replacement keeps the pinned Git source and lockfile. AMF workspace member manifests are normalized for the local directory source where applicable.",
+      "exit": 0,
+      "log": "/workspace/scratch/mini-horizon-bulk-check.log",
+      "log_sha256": "1df4d8c8aa173da8353f3c1ece4b3fd6516bc3c7bb06285dd0b54d089f34a390"
+    },
+    {
+      "ids": [
+        "MH-E01",
+        "MH-E02"
+      ],
+      "source_revision": "a2910f691418e8b379d48c17115a05ecd31b0f9d",
+      "environment": "Local Linux sandbox, Rust 1.89.0",
+      "scope": "Locked workspace build validation. No regression or qualification suite executed.",
+      "command": [
+        "cargo",
+        "+1.89.0",
+        "--config",
+        "/workspace/scratch/mini-horizon-verified-source.toml",
+        "build",
+        "--locked",
+        "--offline",
+        "--workspace"
+      ],
+      "source_provenance": "GitHub connector blobs for TEST11R/arcum-amf at a71d5aa57d01c752aba6074050e9cb1c13415643 validated with git hash-object against the recursive Git tree. Cargo directory replacement keeps the pinned Git source and lockfile. AMF workspace member manifests are normalized for the local directory source where applicable.",
+      "exit": 0,
+      "log": "/workspace/scratch/mini-horizon-bulk-build.log",
+      "log_sha256": "f1cc6f049116b4a36116895a300ce1bb21d3fa00efdc8eed79f43844333ce32a"
     }
   ],
   "local_environment": {
