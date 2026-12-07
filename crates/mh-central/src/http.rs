@@ -180,6 +180,7 @@ fn dispatch(request: &str, plane: &Mutex<ControlPlane>) -> String {
                 Err(CentralError::Stale) => reply(409, r#"{"error":"stale"}"#),
                 Err(CentralError::Unavailable) => reply(409, r#"{"error":"unavailable"}"#),
                 Err(CentralError::UnknownApplication) => reply(404, r#"{"error":"unknown"}"#),
+                Err(CentralError::UnknownPeer) => reply(404, r#"{"error":"unknown-peer"}"#),
             }
         }
         _ => reply(404, r#"{"error":"not-found"}"#),

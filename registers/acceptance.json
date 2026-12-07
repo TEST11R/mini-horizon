@@ -1,5 +1,5 @@
 {
-  "checkpoint": "CP-002",
+  "checkpoint": "CP-005",
   "section": 17,
   "name": "two-host end-to-end acceptance",
   "satisfied": false,
@@ -21,21 +21,34 @@
     "two logical streams on one laboratory TCP connection stay independent",
     "relay selection fails over inside one application and does not pick another application",
     "loopback inspection API returns fresh policy, then fails closed when the link is dropped",
-    "a non-loopback inspection bind is refused"
+    "a non-loopback inspection bind is refused",
+    "two inbound MCP clients and two outbound endpoints, plus a third endpoint registered at runtime",
+    "MCP discovery does not approve a tool; an approved call is inert until DurableGuard accepts it; replay is denied",
+    "shared bearer, cross-connector token, ceiling, quota, rotation, revocation and cancellation fail closed",
+    "sidecar mode rejects embedded and non-loopback admission; a wrong token is rejected; execute is refused; status is not qualified",
+    "peer membership fails closed when the host is unknown or the central link is down",
+    "filesystem and command effects stay closed even if every gate flag is set, because no executor is linked",
+    "ZERO admit denies compute, filesystem and command",
+    "off-box workload dispatch stays unqualified",
+    "Terminal V4 attach refuses and does not import source",
+    "unsigned and ML-DSA-named release manifests are rejected; rollback applies no bytes",
+    "distinct host ids on a claimed second machine still do not satisfy section 17",
+    "remote MCP bind is refused when the caller merely claims TLS",
+    "one host: rustls 0.23.46 with aws-lc completed TLS 1.3 using only X25519MLKEM768 and AES-256-GCM; a classical X25519 client was rejected. Not the session plane. Not two hosts.",
+    "anp-core at d1d754c1 is linked; ReleaseGate::ANP_READY is false; no ANP transport was started"
   ],
   "not_demonstrated": [
     "QUIC",
-    "TLS 1.3",
-    "X25519MLKEM768",
+    "hybrid transport as the Mini Horizon session plane",
     "ML-DSA-65",
     "canonical ANP data plane",
     "live SSDB engine",
     "ZERO execution",
-    "MCP remote tool call",
+    "MCP remote tool call over authenticated TLS",
+    "M14 live SSDB registry and an external MCP client",
+    "M14 qualified remote filesystem or command execution",
     "Arcum Terminal V4",
     "two independent hosts",
-    "signed release",
-    "M14: simultaneous independent inbound MCP clients and outbound arbitrary conforming MCP servers, dynamic discovery and per-connector lifecycle/authorization with live SSDB",
-    "M14: authenticated TLS MCP gateway with real external client and qualified remote device operations"
+    "signed release"
   ]
 }

@@ -1,5 +1,57 @@
 # Changelog
 
+## CP-005 — 2026-12-07
+
+### Added
+
+- `mh-hybrid`: one-host rustls 0.23.46 / aws-lc handshake restricted to
+  `X25519MLKEM768` and `TLS13_AES_256_GCM_SHA384`. A classical X25519 client
+  is rejected. aws-lc is not pure Rust. This is not canonical ANP and does
+  not open `Runtime::production()`.
+- `mh-anp` links `anp-core` at `d1d754c1` and reads `ReleaseGate::ANP_READY`.
+  The constant is false. No ANP transport is started.
+
+### Not included
+
+- QUIC, live SSDB, ZERO execution, authenticated remote MCP, Terminal
+  behavior, two-host acceptance, ML-DSA, a signed release.
+
+## CP-004 — 2026-12-07
+
+### Added
+
+- Authenticated loopback sidecar, separate from the inspection API.
+- Remote effect gate that does not execute filesystem or command work.
+- ZERO admission denials for compute, filesystem, and command.
+- Peer membership that fails closed without a fresh central link.
+- Off-box workload refusal.
+- Terminal V4 attach refusal without importing Terminal source.
+- Release verifier that rejects unsigned and unwired signatures. Rollback
+  applies no bytes.
+- Host-id classifier that does not satisfy the two-host gate.
+- Remote MCP bind refusal. A claimed TLS flag does not open a socket.
+
+### Not included
+
+- Hybrid handshake, canonical ANP link, QUIC, live SSDB, ZERO execution,
+  authenticated remote MCP, Terminal behavior, two-host acceptance, a signed
+  release.
+
+## CP-003 — 2026-12-07
+
+### Added
+
+- `mh-mcp`: multi-connector manager over the canonical AMF MCP gateway and
+  `DurableGuard`. Multiple inbound clients and outbound endpoints, runtime
+  registration, independent bearers, ceilings, quotas, approval separate from
+  discovery, and inert authorized tool calls.
+
+### Not included
+
+- Authenticated TLS MCP, live SSDB connector persistence, external client
+  acceptance, hybrid handshake, QUIC, ZERO, Terminal V4, multi-host acceptance,
+  signed releases.
+
 ## CP-002 — 2026-12-07
 
 Laboratory increment on CP-001. Not production-approved. Two-host acceptance

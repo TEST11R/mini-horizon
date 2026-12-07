@@ -1,13 +1,15 @@
 # Developer reference
 
 Rust edition 2021. `unsafe_code` is forbidden. Clippy `all` is denied.
-Minimum `rust-version` is 1.88. CP-002 was built with 1.99 on Linux x86_64.
+Minimum `rust-version` is 1.88. CP-005 was built with 1.99 on Linux x86_64.
+`mh-hybrid` needs CMake because `aws-lc-rs` builds aws-lc.
 
 ## Public entry points
 
 | Item | Behavior |
 | --- | --- |
 | `mh_profile::negotiate` | Returns `LaboratoryLoopback` only for an explicit laboratory policy. Mandatory hybrid returns `DowngradeRejected` or `HybridUnwired`. |
+| `mh_hybrid::establish_loopback` | One rustls/aws-lc TLS 1.3 session, `X25519MLKEM768` and AES-256-GCM only. Not ANP. |
 | `mh_session::GenerationFence::admit` | Generation `0` is invalid. A lower generation after a higher one is stale. |
 | `mh_session::backoff_delay_ms` | 200 ms base, exponential, capped, deterministic jitter. |
 | `mh_session::OutboundQueue` | Heartbeats dequeue before data. |
@@ -19,7 +21,16 @@ Minimum `rust-version` is 1.88. CP-002 was built with 1.99 on Linux x86_64.
 | `mh_central::ControlPlane::fresh_policy` | Requires `link_up` and an unexpired fetch time. |
 | `mh_amf::LaboratoryGuard::memory` | `DurableGuard::from_store(MemoryKvStore)`. Not SSDB. |
 | `mh_amf::LaboratoryGuard::open_ssdb` | Pass-through to AMF. Missing file is an error. |
+| `mh_anp::inspection` | Reads linked `ReleaseGate::ANP_READY`. It is false. No transport is started. |
 | `mh_sdk::Runtime::production` | Always `Err(NotQualified)` in this checkpoint. |
+| `mh_sdk::Runtime::two_host_accepted` | Always false. |
+| `mh_sidecar::admission` | Sidecar mode and a loopback address, or an error. |
+| `mh_effect::authorize` | Never executes. All-open flags return `ExecutorAbsent`. |
+| `mh_release::verify` | Rejects unsigned and unwired algorithms. |
+| `mh_host::satisfies_section_17` | Always false. |
+| `mh_product::attach` | Terminal V4 is not imported. |
+| `mh_mcp::bind_remote_mcp` | Always `AuthenticatedTlsRequired`. |
+| `mh_zero::admit` | Denies compute, filesystem, and command. |
 | `mh_link::laboratory_call` | Cleartext length-prefixed frames. Two second read timeout. |
 | `horizon-peer laboratory-serve` | Installs one public fixture grant and prints `listening <addr>`. |
 

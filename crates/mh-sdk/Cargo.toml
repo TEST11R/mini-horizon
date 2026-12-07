@@ -8,6 +8,7 @@ rust-version.workspace = true
 
 [dependencies]
 amf-core.workspace = true
+serde_json.workspace = true
 mh-agent.workspace = true
 mh-anp.workspace = true
 mh-central.workspace = true
@@ -18,7 +19,9 @@ mh-session.workspace = true
 mh-ssdb.workspace = true
 mh-workload.workspace = true
 mh-zero.workspace = true
-serde_json.workspace = true
+mh-effect.workspace = true
+mh-host.workspace = true
+mh-product.workspace = true
 
 [lints]
 workspace = true

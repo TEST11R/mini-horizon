@@ -4,11 +4,46 @@ Native Rust composition runtime for application relays, sessions and
 destination authorization. Central Horizon is the optional control plane.
 Mini Horizon is the application-native engine.
 
-Checkpoint **CP-002** is a laboratory build. It is not production-approved
+Checkpoint **CP-005** is a laboratory build. It is not production-approved
 and it does not satisfy the two-host acceptance gate.
 
-## What is real in CP-002
+## What is real in CP-005
 
+CP-004 remains, plus one loopback hybrid handshake:
+
+- rustls 0.23.46 and aws-lc.
+- Server and client offer only `X25519MLKEM768` and `TLS13_AES_256_GCM_SHA384`.
+- A client that offers only classical `X25519` is rejected.
+- The certificate is a loopback test certificate from `rcgen`. It is not a
+  production PKI.
+- aws-lc contains C and assembly. Building it needs CMake.
+- Naming the hybrid profile in `mh_profile::negotiate` is still `HybridUnwired`.
+- Canonical ANP is linked at `d1d754c1` and `ANP_READY` is false, so no ANP
+  transport is open.
+
+## What is real in CP-004
+
+CP-003 remains, plus:
+
+- An authenticated sidecar socket on loopback. Embedded and federated modes
+  cannot open it. A public bind is refused. The execute opcode is refused.
+  This is not the unauthenticated inspection API.
+- Peer membership on the central record. Unknown peers and a dropped link
+  fail closed. Membership is not authority.
+- Explicit refusals for off-box workloads, remote filesystem and command
+  effects, Terminal V4 attach, unsigned releases, and a remote MCP listener.
+  None of those refusals are a qualified implementation of the missing plane.
+
+## What is real in CP-003
+
+CP-002 remains, plus:
+
+- `mh-mcp`, a connector manager. It is not a second MCP protocol stack.
+  `McpGateway` parses `tools/list` and `tools/call`. `DurableGuard` authorizes
+  the shaped call. Discovery does not approve a tool. An authorized call is
+  inert: no filesystem or command is run.
+- Two inbound clients and more than one outbound endpoint can exist together.
+  A new endpoint can be registered without a code change. Bearers are not shared.
 - Versioned contracts and a profile gate that refuses to downgrade a
   mandatory hybrid profile to laboratory cleartext.
 - Session generation fencing, heartbeat priority, backoff, reconnect
@@ -28,17 +63,15 @@ and it does not satisfy the two-host acceptance gate.
   Two processes on one host can echo `ping` and then deny the replay.
   One connection can carry two independent logical streams. The stream
   reflector does not execute a workload.
-- An ANP inspection record. Canonical ANP is not linked. `ANP_READY` at
-  `d1d754c1` is false. Upstream `anp-transport-quic` exists and needs aws-lc.
+- An ANP inspection record. `anp-core` at `d1d754c1` is linked.
+  `ANP_READY` is false. The QUIC adapter is not linked.
 
 ## What is not claimed
 
-## What is not claimed
-
-- Hybrid TLS (`X25519MLKEM768`), ML-DSA, or any new cryptographic primitive.
-- Canonical ANP. The inspected revision `d1d754c1` still has `ANP_READY` false.
+- Hybrid TLS as the Mini Horizon session plane, ML-DSA, or any new primitive.
+- Canonical ANP as a data plane. The linked revision still has `ANP_READY` false.
 - QUIC, IPv6 qualification, Windows, or macOS.
-- A live SSDB engine, ZERO isolation, MCP remote acceptance, or Terminal V4.
+- A live SSDB engine, ZERO isolation, authenticated remote MCP, or Terminal V4.
 - Multi-host operation, signed releases, or installers.
 
 `Runtime::production()` returns an error on purpose.
@@ -72,18 +105,25 @@ The fixture grant is public test data. It has no authority outside that process.
 | Path | Role |
 | --- | --- |
 | `crates/mh-contracts` | Names, modes, effect classes |
-| `crates/mh-profile` | Profile negotiation, no handshake |
+| `crates/mh-profile` | Profile negotiation. Naming hybrid is not a handshake |
+| `crates/mh-hybrid` | One-host rustls/aws-lc hybrid handshake |
 | `crates/mh-session` | Generation, backoff, quotas |
 | `crates/mh-relay` | Enrollment and trust policy |
 | `crates/mh-agent` | Agent lifecycle |
 | `crates/mh-workload` | Local placement and leases |
 | `crates/mh-central` | Fresh-policy control records |
 | `crates/mh-amf` | AMF adapter |
-| `crates/mh-anp` | ANP inspection record, not a link |
+| `crates/mh-anp` | Linked `anp-core`; release gate is false |
 | `crates/mh-zero` | ZERO non-permit |
 | `crates/mh-ssdb` | Engine non-claim |
 | `crates/mh-sdk` | Composition root |
 | `crates/mh-link` | Laboratory TCP fixture and logical streams |
+| `crates/mh-mcp` | Multi-MCP connector manager over AMF |
+| `crates/mh-sidecar` | Authenticated loopback sidecar |
+| `crates/mh-effect` | Remote effect gate, no executor |
+| `crates/mh-release` | Unsigned-release refusal |
+| `crates/mh-host` | Host identity classification |
+| `crates/mh-product` | Terminal attach refusal, no source import |
 | `crates/horizon-peer` | Laboratory process |
 | `crates/horizon-central` | Status and loopback inspection process |
 

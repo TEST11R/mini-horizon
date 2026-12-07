@@ -2,8 +2,8 @@
 
 //! Composition root for embedded, sidecar and federated modes.
 //!
-//! `production` refuses to construct a runtime. CP-002 has no qualified
-//! hybrid transport, ZERO executor, or live SSDB engine.
+//! `production` refuses to construct a runtime. A one-host rustls handshake
+//! does not qualify ZERO, live SSDB, or canonical ANP.
 
 pub mod mcp_connectors;
 pub mod mcp_dispatch;
@@ -14,12 +14,16 @@ use mh_agent::AgentDirectory;
 use mh_anp::AnpBinding;
 use mh_central::ControlPlane;
 use mh_contracts::DeploymentMode;
+use mh_effect::{self, EffectGate, RemoteEffect};
+use mh_host::HostRelation;
+use mh_product::Product;
 use mh_profile::NegotiationPolicy;
 use mh_relay::RelayFabric;
 use mh_session::GenerationFence;
 use mh_ssdb::PersistenceClaim;
 use mh_workload::Scheduler;
 use mh_zero::{destination_permit, UnqualifiedZero};
+use std::sync::Mutex;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SdkError {
@@ -38,7 +42,8 @@ pub struct Runtime {
     pub agents: AgentDirectory,
     pub scheduler: Scheduler,
     pub sessions: GenerationFence,
-    pub mcp_connectors: ConnectorDirectory,
+    /// Local connector lifecycle only; canonical AMF and independent Auth still enforce calls.
+    pub mcp_connectors: Mutex<ConnectorDirectory>,
 }
 
 impl Runtime {
@@ -54,8 +59,9 @@ impl Runtime {
             agents: AgentDirectory::default(),
             scheduler: Scheduler::new(4),
             sessions: GenerationFence::new(),
-            mcp_connectors: ConnectorDirectory::new(128)
-                .expect("constant laboratory connector limit is valid"),
+            mcp_connectors: Mutex::new(
+                ConnectorDirectory::new(128).expect("constant connector limit is valid"),
+            ),
         }
     }
 
@@ -73,6 +79,33 @@ impl Runtime {
         } else {
             Err(SdkError::DestinationDenied)
         }
+    }
+
+    pub fn authorize_remote(&self, effect: RemoteEffect) -> Result<(), SdkError> {
+        let gate = EffectGate {
+            anp_ready: anp_is_ready(self.anp),
+            zero_permits: self.local_execution_permit(),
+            guard_accepted: false,
+            application_authority: false,
+        };
+        mh_effect::authorize(effect, gate).map_err(|_| SdkError::DestinationDenied)
+    }
+
+    pub fn attach_terminal(&self) -> Result<(), mh_product::ProductError> {
+        let _ = self;
+        mh_product::attach(Product::TerminalV4, false)
+    }
+
+    #[must_use]
+    pub const fn two_host_accepted(&self) -> bool {
+        let _ = self;
+        mh_host::satisfies_section_17(HostRelation::DistinctHostIds, true)
+    }
+}
+
+fn anp_is_ready(binding: AnpBinding) -> bool {
+    match binding {
+        AnpBinding::NotWired { .. } => false,
     }
 }
 
@@ -98,5 +131,15 @@ mod tests {
             runtime.persistence,
             PersistenceClaim::EngineNotQualified { .. }
         ));
+        assert_eq!(
+            runtime.authorize_remote(RemoteEffect::Command),
+            Err(SdkError::DestinationDenied)
+        );
+        assert_eq!(
+            runtime.authorize_remote(RemoteEffect::Filesystem),
+            Err(SdkError::DestinationDenied)
+        );
+        assert!(runtime.attach_terminal().is_err());
+        assert!(!runtime.two_host_accepted());
     }
 }

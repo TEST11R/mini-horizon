@@ -8,6 +8,7 @@ rust-version.workspace = true
 
 [dependencies]
 mh-contracts.workspace = true
+anp-core.workspace = true
 
 [lints]
 workspace = true

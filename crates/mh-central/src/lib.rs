@@ -28,6 +28,13 @@ pub struct RoutePolicy {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PeerRegistration {
+    pub host: BoundedName,
+    pub namespace: BoundedName,
+    pub revision: u64,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FreshPolicy {
     pub route: RoutePolicy,
     pub fetched_at_unix: u64,
@@ -37,6 +44,7 @@ pub struct FreshPolicy {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CentralError {
     UnknownApplication,
+    UnknownPeer,
     Stale,
     Unavailable,
 }
@@ -44,6 +52,7 @@ pub enum CentralError {
 #[derive(Clone, Debug, Default)]
 pub struct ControlPlane {
     apps: BTreeMap<String, AppRegistration>,
+    peers: BTreeMap<String, PeerRegistration>,
     policy: BTreeMap<String, FreshPolicy>,
     link_up: bool,
 }
@@ -90,6 +99,34 @@ impl ControlPlane {
             .ok_or(CentralError::UnknownApplication)?;
         Ok(&cached.route)
     }
+
+    /// A peer record is membership metadata. It does not authorize execution,
+    /// and it is not consulted when the policy link is down.
+    pub fn register_peer(&mut self, peer: PeerRegistration) -> Result<(), CentralError> {
+        if !self.apps.contains_key(peer.namespace.as_str()) {
+            return Err(CentralError::UnknownApplication);
+        }
+        let key = peer_key(peer.namespace.as_str(), peer.host.as_str());
+        self.peers.insert(key, peer);
+        Ok(())
+    }
+
+    pub fn peer_policy(
+        &self,
+        namespace: &str,
+        host: &str,
+        now_unix: u64,
+    ) -> Result<&RoutePolicy, CentralError> {
+        let route = self.fresh_policy(namespace, now_unix)?;
+        if !self.peers.contains_key(&peer_key(namespace, host)) {
+            return Err(CentralError::UnknownPeer);
+        }
+        Ok(route)
+    }
+}
+
+fn peer_key(namespace: &str, host: &str) -> String {
+    format!("{namespace}:{host}")
 }
 
 #[cfg(test)]
@@ -136,6 +173,41 @@ mod tests {
         );
         assert_eq!(
             plane.fresh_policy("missing", 105),
+            Err(CentralError::Unavailable)
+        );
+    }
+
+    #[test]
+    fn peer_membership_does_not_survive_link_loss() {
+        let mut plane = plane();
+        plane
+            .register_peer(PeerRegistration {
+                host: BoundedName::parse("host-east").unwrap(),
+                namespace: BoundedName::parse("terminal").unwrap(),
+                revision: 1,
+            })
+            .unwrap();
+        assert!(plane
+            .register_peer(PeerRegistration {
+                host: BoundedName::parse("orphan").unwrap(),
+                namespace: BoundedName::parse("missing").unwrap(),
+                revision: 1,
+            })
+            .is_err());
+        assert_eq!(
+            plane
+                .peer_policy("terminal", "host-east", 105)
+                .unwrap()
+                .version,
+            4
+        );
+        assert_eq!(
+            plane.peer_policy("terminal", "host-west", 105),
+            Err(CentralError::UnknownPeer)
+        );
+        plane.set_link(false);
+        assert_eq!(
+            plane.peer_policy("terminal", "host-east", 105),
             Err(CentralError::Unavailable)
         );
     }

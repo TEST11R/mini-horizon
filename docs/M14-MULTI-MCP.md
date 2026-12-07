@@ -33,3 +33,7 @@ Catalogue staging applies the existing 256-tool cap before canonical AMF validat
 Inbound tool-call preparation can use the same authenticated connector boundary as guarded dispatch. It checks the current identity, tool-call scope, credential revision and inbound session before passing bytes to the canonical AMF gateway. The result is an inert prepared call. This entrypoint withholds discovery responses. The separate discovery entrypoint uses the canonical strict parser and requires AMF’s tools read scope for server discovery and tool listing.
 
 The discovery boundary checks principal and logical-session expiry again immediately before returning catalogue metadata.
+
+## CP-005 reconciliation
+
+The embedded SDK's mutex-protected directory is the integration candidate for current-principal and canonical AMF dispatch composition. The upstream mh-mcp manager is retained as a separate in-process fixture with its historical evidence; it must not be exposed as a second execution authority. Remote bind and production gates stay closed. Consolidated local test MH-P02 is pending.
