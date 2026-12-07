@@ -29,3 +29,11 @@ Record the command output under `evidence/` when a checkpoint changes status.
 ## Required multi-MCP work (M14)
 
 Read M14 in `registers/milestones.json` before extending MCP or agent lifecycle. Support multiple independent inbound clients and dynamically registered outbound MCP servers per application/tenant; no singleton connector. Compose canonical AMF, keep authorization independent of discovery and use scoped identities, credentials and lifecycle controls. Acknowledge this requirement in the next checkpoint and preserve all production gates. Application UI and Ship business policy remain outside Mini Horizon.
+
+## Bulk parallel development (owner workflow)
+
+- Work in isolated branches and isolated build directories; use the local sandbox for source preparation and fast checks wherever its dependencies are available. Use the authorized VPS laboratory for native builds when the sandbox lacks Rust or source/dependency access.
+- Implement code in coherent batches across the two projects. Compile/run the implementation and fix concrete build failures before describing it as runnable; do not stop after each file for a full regression suite.
+- For every implementation write, add an explicit pending check or prerequisite to `registers/bulk-test-queue.json`. Group expensive regression and qualification tests at the end of the batch. Carry unresolved checks forward with their exact source revision, command, environment and evidence status.
+- Preserve all existing acceptance criteria. Deferred does not mean passed, and no unqualified change is a production release. Never disable security, bypass native authority or expose a laboratory transport to make a feature appear complete.
+- Keep branch publication non-forced and verify the expected head; report compile failures, unrun tests and deployment state separately.
