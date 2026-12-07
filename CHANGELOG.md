@@ -1,5 +1,21 @@
 # Changelog
 
+## CP-005 — 2026-12-07
+
+### Added
+
+- `mh-hybrid`: one-host rustls 0.23.46 / aws-lc handshake restricted to
+  `X25519MLKEM768` and `TLS13_AES_256_GCM_SHA384`. A classical X25519 client
+  is rejected. aws-lc is not pure Rust. This is not canonical ANP and does
+  not open `Runtime::production()`.
+- `mh-anp` links `anp-core` at `d1d754c1` and reads `ReleaseGate::ANP_READY`.
+  The constant is false. No ANP transport is started.
+
+### Not included
+
+- QUIC, live SSDB, ZERO execution, authenticated remote MCP, Terminal
+  behavior, two-host acceptance, ML-DSA, a signed release.
+
 ## CP-004 — 2026-12-07
 
 ### Added

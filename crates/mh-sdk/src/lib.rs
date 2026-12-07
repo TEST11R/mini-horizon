@@ -2,8 +2,8 @@
 
 //! Composition root for embedded, sidecar and federated modes.
 //!
-//! `production` refuses to construct a runtime. CP-004 has no qualified
-//! hybrid transport, ZERO executor, or live SSDB engine.
+//! `production` refuses to construct a runtime. A one-host rustls handshake
+//! does not qualify ZERO, live SSDB, or canonical ANP.
 
 use mh_agent::AgentDirectory;
 use mh_anp::AnpBinding;

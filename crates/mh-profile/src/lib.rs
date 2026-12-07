@@ -2,10 +2,11 @@
 
 //! Cryptographic profile negotiation.
 //!
-//! This crate does not implement a handshake, a key combiner, or a primitive.
-//! `Tls13X25519Mlkem768Aes256Gcm` is the mandatory target profile and is not
-//! wired to a provider. Laboratory loopback cannot satisfy it. Linking the
-//! canonical ANP stack would pull aws-lc, which this workspace does not build.
+//! `Tls13X25519Mlkem768Aes256Gcm` is the mandatory target profile.
+//! `mh-hybrid` can complete that handshake on one loopback socket with rustls
+//! and aws-lc. Naming the profile here is still not a handshake:
+//! `negotiate` returns `HybridUnwired`. Laboratory loopback cannot satisfy
+//! the mandatory profile. This crate does not implement a primitive.
 
 use mh_contracts::CHECKPOINT;
 

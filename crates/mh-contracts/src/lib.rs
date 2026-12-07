@@ -5,7 +5,7 @@
 //! These types name deployment, identity and effect boundaries. They do not
 //! reimplement AMF invocation scopes, ANP transport, ZERO or SSDB.
 
-pub const CHECKPOINT: &str = "CP-004";
+pub const CHECKPOINT: &str = "CP-005";
 pub const CONTRACT_VERSION: u32 = 1;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

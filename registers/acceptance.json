@@ -1,5 +1,5 @@
 {
-  "checkpoint": "CP-004",
+  "checkpoint": "CP-005",
   "section": 17,
   "name": "two-host end-to-end acceptance",
   "satisfied": false,
@@ -33,12 +33,13 @@
     "Terminal V4 attach refuses and does not import source",
     "unsigned and ML-DSA-named release manifests are rejected; rollback applies no bytes",
     "distinct host ids on a claimed second machine still do not satisfy section 17",
-    "remote MCP bind is refused when the caller merely claims TLS"
+    "remote MCP bind is refused when the caller merely claims TLS",
+    "one host: rustls 0.23.46 with aws-lc completed TLS 1.3 using only X25519MLKEM768 and AES-256-GCM; a classical X25519 client was rejected. Not the session plane. Not two hosts.",
+    "anp-core at d1d754c1 is linked; ReleaseGate::ANP_READY is false; no ANP transport was started"
   ],
   "not_demonstrated": [
     "QUIC",
-    "TLS 1.3",
-    "X25519MLKEM768",
+    "hybrid transport as the Mini Horizon session plane",
     "ML-DSA-65",
     "canonical ANP data plane",
     "live SSDB engine",

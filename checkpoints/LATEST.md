@@ -1,46 +1,36 @@
 # Latest checkpoint
 
-**CP-004** — 2026-12-07
+**CP-005** — 2026-12-07
 
 Laboratory composition runtime on Linux x86_64. Not qualified. Not production.
 
 ## Evidence
 
 `sh scripts/verify.sh` is the local gate. The test run for this checkpoint is
-`evidence/CP-004-test.txt` after that script is run. CP-003 evidence remains
-in `evidence/CP-003-test.txt`.
+`evidence/CP-005-test.txt` after that script is run. Earlier evidence stays
+in `evidence/`.
 
-## What this checkpoint adds
+## Hybrid handshake
 
-- `mh-sidecar`: authenticated loopback socket for sidecar mode only. It is
-  not the inspection API. A bad token is rejected. An execute opcode is refused.
-  Status does not report qualification.
-- `mh-effect`: filesystem, command, and inspect stay closed. Setting every
-  gate flag still returns `ExecutorAbsent`.
-- `mh-zero::admit` denies compute, filesystem, and command. `arcum-zero` is
-  not imported.
-- `mh-central` peer membership fails closed for an unknown host and when the
-  link is down.
-- `mh-workload::dispatch_off_box` stays `RemoteUnqualified`.
-- `mh-product::attach(TerminalV4)` refuses. No Terminal source is imported.
-- `mh-release` rejects unsigned manifests and the unwired ML-DSA-65 name.
-  Rollback applies no bytes.
-- `mh-host::satisfies_section_17` is false even for distinct host ids.
-- `mh-mcp::bind_remote_mcp` refuses a claimed TLS flag. No cleartext MCP
-  listener was added.
+`mh-hybrid` completed one loopback TLS 1.3 session with rustls 0.23.46 and
+aws-lc. The only key-exchange group offered was `X25519MLKEM768`. The only
+cipher suite offered was `TLS13_AES_256_GCM_SHA384`. A client limited to
+classical `X25519` was rejected.
+
+This is not the Mini Horizon session plane. `anp-core` at `d1d754c1` is
+linked. `ReleaseGate::ANP_READY` is false, so no ANP transport is started.
+`negotiate` still returns `HybridUnwired` when a caller only names the hybrid
+profile. `Runtime::production()` is still refused.
+
+aws-lc contains C and assembly. The build needs CMake.
 
 ## Still closed
 
-Section 17 two-host acceptance is `registers/acceptance.json` `"satisfied": false`.
+Section 17 two-host acceptance is `"satisfied": false`.
 Nothing in `registers/milestones.json` has `qualified: true`.
-`Runtime::production()` is still refused.
 
 ## Next gap, in order
 
-1. Link canonical ANP only behind its release gate. `anp-core` at `d1d754c1`
-   depends on `aws-lc-rs` (`ANP_READY` is false). A local CMake binary is
-   present; the crate is still not linked.
-2. Wire reviewed rustls/aws-lc `X25519MLKEM768` where that build succeeds.
-   Do not treat a profile name as a handshake.
-3. Persist the connector registry through a real SSDB engine.
-4. Only then attempt two independently configured hosts and an external MCP client.
+1. Keep ANP closed until `ReleaseGate::ANP_READY` is actually flipped upstream.
+2. Persist the connector registry through a real SSDB engine.
+3. Only then attempt two independently configured hosts and an external MCP client.

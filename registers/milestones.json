@@ -1,5 +1,5 @@
 {
-  "checkpoint": "CP-004",
+  "checkpoint": "CP-005",
   "qualified": false,
   "production_approved": false,
   "two_host_acceptance": false,
@@ -24,7 +24,7 @@
       "name": "Hybrid ANP persistent sessions",
       "status": "partial",
       "qualified": false,
-      "notes": "Generation fencing, heartbeat priority and backoff are tested in process. Hybrid handshake and canonical ANP data plane are not wired. ANP_READY remains false at d1d754c1."
+      "notes": "Generation fencing, heartbeat priority and backoff are tested in process. CP-005 completed a one-host rustls 0.23.46 / aws-lc handshake limited to X25519MLKEM768 and AES-256-GCM, and rejected a classical X25519 client. anp-core at d1d754c1 is linked and ReleaseGate::ANP_READY is false, so no ANP transport is open. Naming the hybrid profile still returns HybridUnwired."
     },
     {
       "id": "M03",

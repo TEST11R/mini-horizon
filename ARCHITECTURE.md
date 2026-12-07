@@ -1,7 +1,9 @@
 # Architecture
 
-CP-004 status: composition runtime, laboratory link, loopback inspection,
-and an authenticated sidecar socket. Not a qualified network plane.
+CP-005 status: composition runtime, laboratory link, one-host hybrid
+handshake, loopback inspection, and an authenticated sidecar socket.
+Not a qualified network plane. Canonical ANP is linked and its release
+gate is closed, so no ANP transport is open.
 
 ```text
 application
@@ -9,7 +11,8 @@ application
     v
 mh-sdk  (embedded / sidecar / federated mode flag)
     |
-    +-- mh-profile   negotiate; refuse downgrade; hybrid handshake unwired
+    +-- mh-profile   negotiate; naming hybrid is still HybridUnwired
+    +-- mh-hybrid    rustls/aws-lc loopback only; not the session plane
     +-- mh-session   generation, heartbeat priority, quotas, backoff, reconnect schedule
     +-- mh-relay     enrollment, explicit trust, in-app failover
     +-- mh-agent     credentials and capability intersection
@@ -24,16 +27,17 @@ mh-sdk  (embedded / sidecar / federated mode flag)
     +-- mh-host      section 17 helper stays false
     +-- mh-product   Terminal V4 attach refused
     |
-    +-- mh-anp       inspection record; canonical ANP is not linked
+    +-- mh-anp       anp-core linked; ANP_READY is false; no transport
     +-- mh-zero      records that ZERO does not grant execution
     +-- mh-ssdb      records that the engine was not qualified
 ```
 
 ## Planes
 
-| Plane | CP-004 relationship |
+| Plane | CP-005 relationship |
 | --- | --- |
-| ANP | Not linked. `ReleaseGate::ANP_READY` at `d1d754c1` is false. The QUIC adapter exists upstream and depends on aws-lc. |
+| Hybrid TLS | One loopback rustls/aws-lc session. Not wired into `mh-link` or ANP. |
+| ANP | `anp-core` at `d1d754c1` is linked. `ReleaseGate::ANP_READY` is false. QUIC adapter is not linked. |
 | AMF | Git dependency. Guard authorize/revoke/insert are upstream functions. |
 | SSDB | Client types are reachable through `amf-storage`. No engine process. |
 | ZERO | Adapter trait only. `destination_permit` is false. `admit` denies every class. |
@@ -51,13 +55,15 @@ mh-sdk  (embedded / sidecar / federated mode flag)
   not treated as fresh.
 - Transport connectivity on the laboratory socket does not skip `DurableGuard`.
 - A sidecar token is not a remote execution permit.
+- Linking `anp-core` does not open a data plane while `ANP_READY` is false.
 
 ## Transport
 
 The mandatory target profile is TLS 1.3 with `X25519MLKEM768` and
 `AES-256-GCM`, then an Ed25519 + ML-DSA-65 identity profile once a reviewed
-construction exists. CP-004 does not implement that handshake and does not
-select a classical substitute.
+construction exists. CP-005 can complete the TLS half on one loopback socket.
+It does not select a classical substitute, and it does not attach that
+socket to the laboratory listener or to ANP. ML-DSA is not implemented.
 
 `LaboratoryLoopback` exists only when the caller both clears mandatory hybrid
 and presents `LaboratoryPermit`. Production negotiation cannot reach it.
@@ -65,7 +71,7 @@ Remote MCP cannot select the laboratory socket.
 
 ## Deployment
 
-| Mode | CP-004 |
+| Mode | CP-005 |
 | --- | --- |
 | Embedded | `Runtime::laboratory(DeploymentMode::Embedded)`. No sidecar socket. |
 | Sidecar | Authenticated loopback status socket. Not a production daemon. |
