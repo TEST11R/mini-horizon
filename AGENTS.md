@@ -25,3 +25,7 @@ sh scripts/verify.sh
 ```
 
 Record the command output under `evidence/` when a checkpoint changes status.
+
+## Required multi-MCP work (M14)
+
+Read M14 in `registers/milestones.json` before extending MCP or agent lifecycle. Support multiple independent inbound clients and dynamically registered outbound MCP servers per application/tenant; no singleton connector. Compose canonical AMF, keep authorization independent of discovery and use scoped identities, credentials and lifecycle controls. Acknowledge this requirement in the next checkpoint and preserve all production gates. Application UI and Ship business policy remain outside Mini Horizon.

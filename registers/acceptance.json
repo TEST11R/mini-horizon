@@ -34,6 +34,8 @@
     "MCP remote tool call",
     "Arcum Terminal V4",
     "two independent hosts",
-    "signed release"
+    "signed release",
+    "M14: simultaneous independent inbound MCP clients and outbound arbitrary conforming MCP servers, dynamic discovery and per-connector lifecycle/authorization with live SSDB",
+    "M14: authenticated TLS MCP gateway with real external client and qualified remote device operations"
   ]
 }

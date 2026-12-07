@@ -45,7 +45,7 @@
       "name": "MCP and agent lifecycle",
       "status": "partial",
       "qualified": false,
-      "notes": "Agent credentials, budgets and non-expansion are tested. MCP gateway stays in amf-core and is linked, not reimplemented. No remote MCP acceptance."
+      "notes": "Agent credentials, budgets and non-expansion are tested. MCP gateway stays in amf-core and is linked, not reimplemented. No remote MCP acceptance. Full multi-connector lifecycle and gateway composition are tracked explicitly in M14; no singleton client restriction."
     },
     {
       "id": "M06",
@@ -102,6 +102,28 @@
       "status": "not-implemented",
       "qualified": false,
       "notes": "No signed release, installer, upgrade or rollback."
+    },
+    {
+      "id": "M14",
+      "name": "Reusable multi-MCP connector manager (AMF integration)",
+      "status": "not-implemented",
+      "qualified": false,
+      "notes": "Owner-requested priority: independent development access before Shellway expiry. Mini Horizon owns lifecycle and composition; reuse canonical AMF MCP gateway, registry, HTTP/stdio adapters and DurableGuard. No application-specific provider allowlist or singleton connector. Terminal owns Ship policy and management UI. This is a required open milestone, not implementation evidence.",
+      "requirements": [
+        "Multiple simultaneous independently authenticated inbound MCP clients, including unknown conforming clients; one shared gateway may serve many independent connector identities.",
+        "Register multiple independent outbound MCP server instances, including user-provided conforming endpoints; support protocol negotiation, discovery and explicit approval without hardcoded providers. Bound network destinations and untrusted metadata; never execute discovered tools merely because they are advertised.",
+        "Stable connector identity scoped to application and tenant/Ship; independent credentials, expiry, rotation, revocation, resource/tool scopes, read/write/execute ceilings, quotas and session lifecycle. No implicit cross-connector authority or shared bearer.",
+        "Durable SSDB registry and lifecycle state; use canonical AMF tool catalogues, audit and Guard for fresh authorization, including cached replies. Inject Arcum Auth identity and policy through reviewed interfaces.",
+        "Per-connector enable/disable, disconnect, status, reconnect/backoff, cancellation, tool catalogue revision and audit; embedded SDK and optional authenticated sidecar deployment. Central Horizon not mandatory for standalone connections.",
+        "Use AMF Streamable HTTP for remote inbound clients with authenticated TLS deployment; no public cleartext lab transport or arbitrary unauthenticated command endpoint. Use canonical ANP and ZERO for remote device execution, retaining all release gates."
+      ],
+      "acceptance": [
+        "At least two independent inbound clients and two distinct outbound MCP endpoints concurrently; add a conforming previously unknown server at runtime; discover and approve tools without a provider code change.",
+        "Verify namespace collision handling, cross-tenant/application/connector denial, scope ceilings, replay and cached-response authorization, credential expiry/rotation and revocation without disrupting unrelated connectors.",
+        "Verify per-connector quotas, cancellation, connection loss/reconnect, restart persistence with live SSDB, and tool catalogue changes requiring fresh approval as appropriate.",
+        "Verify authenticated TLS MCP initialize, tools/list and tools/call with a real external client; unauthenticated/expired/revoked requests fail closed. Demonstrate bounded authorized server inspection and separately qualified filesystem/command operations before claiming Shellway replacement.",
+        "Record local verification and real two-host evidence; no production approval until existing hybrid ANP, ZERO, SSDB and acceptance gates pass."
+      ]
     }
   ]
 }

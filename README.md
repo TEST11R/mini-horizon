@@ -88,3 +88,7 @@ The fixture grant is public test data. It has no authority outside that process.
 | `crates/horizon-central` | Status and loopback inspection process |
 
 See `SOURCE-PROVENANCE.md` and `checkpoints/LATEST.md`.
+
+## Required next capability: multi-MCP connectors (M14)
+
+The owner requires a reusable AMF-backed connector manager, not a single MCP connection. It must support simultaneous independent inbound clients and user-registered outbound MCP servers, dynamic discovery with explicit tool authorization, per-connector credential and session lifecycle, and tenant/application isolation. See M14 in [milestones](registers/milestones.json) for acceptance criteria. This is open work, not a CP-002 capability or deployment claim.
