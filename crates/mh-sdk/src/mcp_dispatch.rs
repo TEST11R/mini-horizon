@@ -221,20 +221,6 @@ pub fn discover_authenticated_tools(
     let (principal, version) = authentication
         .current()
         .map_err(PrepareCallError::Boundary)?;
-    let directory = directory
-        .lock()
-        .map_err(|_| PrepareCallError::Boundary(DispatchBoundaryError::AuthorityUnavailable))?;
-    let now = unix_now().map_err(PrepareCallError::Boundary)?;
-    check_scoped_identity(
-        &directory,
-        key,
-        session,
-        &principal,
-        version,
-        now,
-        "mcp:tools:read",
-    )
-    .map_err(PrepareCallError::Boundary)?;
     let protocol_error = |error| PrepareCallError::Gateway(GatewayError::Protocol(error));
     if payload.len() > MAX_MCP_MESSAGE_BYTES {
         return Err(protocol_error(McpProtocolError::MessageTooLarge));
@@ -247,17 +233,67 @@ pub fn discover_authenticated_tools(
     ) {
         return Err(protocol_error(McpProtocolError::InvalidRequest));
     }
-    let prepared = catalogue
-        .prepare(&directory, session, now, payload)
-        .map_err(PrepareCallError::Gateway)?;
+    let prepared = {
+        let directory = directory
+            .lock()
+            .map_err(|_| PrepareCallError::Boundary(DispatchBoundaryError::AuthorityUnavailable))?;
+        let now = unix_now().map_err(PrepareCallError::Boundary)?;
+        check_scoped_identity(
+            &directory,
+            key,
+            session,
+            &principal,
+            version,
+            now,
+            "mcp:tools:read",
+        )
+        .map_err(PrepareCallError::Boundary)?;
+        catalogue
+            .prepare(&directory, session, now, payload)
+            .map_err(PrepareCallError::Gateway)?
+    };
+    // A token may be revoked while the view is being prepared. Revalidate
+    // with the independent authority without holding the lifecycle mutex.
+    let (current, current_version) = authentication
+        .current()
+        .map_err(PrepareCallError::Boundary)?;
+    if current != principal || current_version != version {
+        return Err(PrepareCallError::Boundary(
+            DispatchBoundaryError::IdentityMismatch,
+        ));
+    }
+    let directory = directory
+        .lock()
+        .map_err(|_| PrepareCallError::Boundary(DispatchBoundaryError::AuthorityUnavailable))?;
     let disclosure_time = unix_now().map_err(PrepareCallError::Boundary)?;
     check_scoped_identity(
         &directory,
         key,
         session,
-        &principal,
-        version,
+        &current,
+        current_version,
         disclosure_time,
+        "mcp:tools:read",
+    )
+    .map_err(PrepareCallError::Boundary)?;
+    // Consent and the catalogue may have changed during reauthentication.
+    // Never return a previously prepared response if the current view differs.
+    let current_view = catalogue
+        .prepare(&directory, session, disclosure_time, payload)
+        .map_err(PrepareCallError::Gateway)?;
+    if prepared != current_view {
+        return Err(PrepareCallError::Boundary(
+            DispatchBoundaryError::LifecycleDenied,
+        ));
+    }
+    let ended = unix_now().map_err(PrepareCallError::Boundary)?;
+    check_scoped_identity(
+        &directory,
+        key,
+        session,
+        &current,
+        current_version,
+        ended,
         "mcp:tools:read",
     )
     .map_err(PrepareCallError::Boundary)?;
@@ -365,16 +401,69 @@ mod tests {
         }
     }
 
-    struct ReadOnlyPrincipal;
+    struct ReadOnlyPrincipal(u64);
 
     impl CurrentPrincipal for ReadOnlyPrincipal {
         fn current(&mut self) -> Result<(McpHttpPrincipal, u64), DispatchBoundaryError> {
             let mut p = principal();
-            p.issued_at_unix = unix_now()?;
-            p.expires_at_unix = p.issued_at_unix + 60;
+            p.issued_at_unix = self.0;
+            p.expires_at_unix = self.0 + 60;
             p.scopes = ["mcp:tools:read".into()].into_iter().collect();
             Ok((p, 2))
         }
+    }
+
+    struct RevokedOnDisclosure<'a> {
+        initial: ReadOnlyPrincipal,
+        directory: &'a Mutex<ConnectorDirectory>,
+        calls: usize,
+    }
+
+    impl CurrentPrincipal for RevokedOnDisclosure<'_> {
+        fn current(&mut self) -> Result<(McpHttpPrincipal, u64), DispatchBoundaryError> {
+            self.calls += 1;
+            // External authority must never run with the directory locked.
+            assert!(self.directory.try_lock().is_ok());
+            if self.calls == 1 {
+                self.initial.current()
+            } else {
+                Err(DispatchBoundaryError::IdentityMismatch)
+            }
+        }
+    }
+
+    #[test]
+    fn discovery_reauthenticates_before_disclosure_without_holding_directory() {
+        let now = unix_now().unwrap();
+        let key = ConnectorKey::parse("app", "tenant", "client").unwrap();
+        let mut directory = ConnectorDirectory::new(8).unwrap();
+        directory
+            .register(key.clone(), Direction::Inbound, 2, now + 60, 1, now)
+            .unwrap();
+        let session = directory.open_session(&key, 2, now + 60, now).unwrap();
+        let catalogue =
+            ConnectorCatalogue::stage(&mut directory, &key, &session, now, 1, vec![]).unwrap();
+        let directory = Mutex::new(directory);
+        let mut auth = RevokedOnDisclosure {
+            initial: ReadOnlyPrincipal(now),
+            directory: &directory,
+            calls: 0,
+        };
+        let payload = serde_json::to_vec(&serde_json::json!({
+            "jsonrpc": "2.0", "id": 1, "method": "tools/list",
+            "params": {"_meta": {
+                "io.modelcontextprotocol/protocolVersion": amf_core::mcp_gateway::MCP_PROTOCOL_VERSION,
+                "io.modelcontextprotocol/clientCapabilities": {}
+            }}
+        }))
+        .unwrap();
+        assert_eq!(
+            discover_authenticated_tools(
+                &directory, &catalogue, &key, &session, &mut auth, &payload,
+            ),
+            Err(PrepareCallError::Boundary(DispatchBoundaryError::IdentityMismatch))
+        );
+        assert_eq!(auth.calls, 2);
     }
 
     #[test]
@@ -445,7 +534,7 @@ mod tests {
                 DispatchBoundaryError::IdentityMismatch
             )),
         );
-        let mut reader = ReadOnlyPrincipal;
+        let mut reader = ReadOnlyPrincipal(now);
         assert_eq!(
             discover_authenticated_tools(
                 &directory,

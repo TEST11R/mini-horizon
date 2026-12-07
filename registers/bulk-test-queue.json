@@ -136,6 +136,21 @@
       "source_base": "e4b27eb19467231f9b63aa659e8ce4d8dcbb5484",
       "requires": "Deterministic disclosure-clock fixture",
       "source_revision": "4e78ff31a0c79b77d355acf2503fb66b4dbd54e3"
+    },
+    {
+      "id": "MH-P01",
+      "work": "Discovery reauthenticates before disclosure without a directory lock; compare current approved view after authority returns; regression against revocation",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-sdk",
+        "mcp_dispatch::tests"
+      ],
+      "status": "pending",
+      "source_base": "d872f38b310fa651e4c161547239bd5efc630bcc",
+      "environment": "isolated Linux, pinned canonical AMF"
     }
   ],
   "source_revision": "26b535917fa22733aa8db98d07b29d19a64f99f8",
