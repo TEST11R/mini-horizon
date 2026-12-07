@@ -15,3 +15,7 @@ Keys are tuples of application, tenant and connector, not concatenated strings o
 5. Qualify authenticated remote inbound MCP clients and independent outbound endpoints. Remote ZERO operations require qualified ANP and destination authority. Terminal's Ship UI and business policy remain in Terminal V4.
 
 See M14 in the milestone register. Production approval and two-host acceptance remain false.
+
+## M14-B: AMF descriptor and protocol composition candidate
+
+The SDK now references the pinned canonical AMF core crate directly. `ConnectorCatalogue::stage` validates descriptors and stages canonical descriptor digests; `prepare` constructs a stateless protocol view for approved tools only. `PreparedCall` is an inert private object bound to its originating connector, session and revision; `recheck` refuses a different session, expired/revoked session or stale catalogue. The returned protocol call is not permission to execute: trusted application policy, authentication, destination Guard, nonce and effect approval still must be enforced independently. This does not implement a remote inbound listener, outbound connection establishment, subscriptions, cancellation, or persistence. Four gateway regressions are written and unrun for the reviewed revision. Prior M14-A tests passed 8/8; reduced SDK unit composition logged 37/37. Full workspace verification is open.

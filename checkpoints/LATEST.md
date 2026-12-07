@@ -49,3 +49,11 @@ Owner requirement acknowledged. `mh-sdk::mcp_connectors` now defines separate ap
 Eight focused regressions are present for four simultaneous logical registrations, namespace isolation, independent lifecycle, session quota/expiry, discovery versus approval, duplicate catalogue handling, runtime-handle isolation and bounded capacity. Source was formatted; standalone compilation on Server Lab is not yet verified (severe disk I/O pressure). Full workspace verification, canonical AMF gateway and outbound MCP client wiring, Auth, live SSDB, authenticated TLS and two-host acceptance remain open. No production activation, no change to CP-002 evidence or existing acceptance gates.
 
 Continue on `development/m14-multi-mcp` from this candidate. First qualify these regressions and the SDK composition, then bind the manager to canonical AMF descriptors and Guard through trusted adapters. Do not treat lifecycle checks or a connector's discovery catalogue as operation authority.
+
+## M14-B — canonical AMF protocol view candidate
+
+The original M14-A standalone run completed with 8/8 passing regression tests. A reduced CP-002 SDK dependency composition (excluding the AMF and network process crates) logged 37 passing unit tests, zero failures; the complete doc-test run was not yet confirmed. These results apply to the prior M14-A source, not this new adapter.
+
+M14-B imports canonical `amf_core::mcp_gateway` and its JSON digest helper. Each staged connector catalogue validates descriptors through AMF, records exact descriptor digests, and builds a stateless approved-tool-only view. An inert prepared call is private, bound to its original connector, session and revision, and must pass fresh lifecycle/approval checks before being handed to a separate guarded dispatcher. No transport, credential issuance, invocation authorization, or execution is introduced. A stale empty catalogue is rejected. Four new gateway tests are written; the reviewed source is not yet compiled. The earlier local AMF probe is still compiling a different, pre-review revision. Update the lock for the two existing dependencies; full locked workspace verification remains mandatory.
+
+No changes to production or the canonical acceptance gates.

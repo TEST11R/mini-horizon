@@ -269,6 +269,22 @@ impl ConnectorDirectory {
         Ok(())
     }
 
+    /// Reject stale catalogue views, including empty catalogues.
+    pub fn check_catalogue(
+        &self,
+        key: &ConnectorKey,
+        session: &Session,
+        now: u64,
+        revision: u64,
+    ) -> Result<(), Error> {
+        self.check_session(key, session, now)?;
+        let entry = self.entries.get(key).ok_or(Error::Unknown)?;
+        if revision == 0 || entry.catalogue_revision != revision {
+            return Err(Error::Stale);
+        }
+        Ok(())
+    }
+
     /// Stage an externally discovered catalogue; no approval is implied.
     /// Every new revision clears approval, even for unchanged descriptors.
     pub fn stage_catalogue(
