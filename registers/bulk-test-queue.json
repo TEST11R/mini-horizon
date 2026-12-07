@@ -109,7 +109,8 @@
       ],
       "status": "pending",
       "environment": "isolated Linux sandbox; fixture verifier, independent live Auth qualification remains separate",
-      "source_base": "801505e01398d3233748f4f21732c4175ec40907"
+      "source_base": "801505e01398d3233748f4f21732c4175ec40907",
+      "source_revision": "4bfc8ae84aa85adb7d3f4680e16bde91a2731a4e"
     }
   ],
   "source_revision": "26b535917fa22733aa8db98d07b29d19a64f99f8",
@@ -191,6 +192,27 @@
       "exit": 0,
       "log": "/workspace/scratch/mini-horizon-bulk-build.log",
       "log_sha256": "f1cc6f049116b4a36116895a300ce1bb21d3fa00efdc8eed79f43844333ce32a"
+    },
+    {
+      "ids": [
+        "MH-E03"
+      ],
+      "source_revision": "4bfc8ae84aa85adb7d3f4680e16bde91a2731a4e",
+      "environment": "Local Linux sandbox, Rust 1.89.0",
+      "scope": "Workspace build validation only. Qualification suites pending.",
+      "command": [
+        "cargo",
+        "+1.89.0",
+        "--config",
+        "/workspace/scratch/mini-horizon-verified-source.toml",
+        "build",
+        "--locked",
+        "--offline",
+        "--workspace"
+      ],
+      "exit": 0,
+      "log": "/workspace/scratch/mini-horizon-auth-build.log",
+      "log_sha256": "3add91ec1fae9bd1294a343b3d40b5e88df8fbd1aa3d62d06c07cbd39a843f9a"
     }
   ],
   "local_environment": {
