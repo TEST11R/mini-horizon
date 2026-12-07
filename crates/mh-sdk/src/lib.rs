@@ -5,6 +5,9 @@
 //! `production` refuses to construct a runtime. CP-002 has no qualified
 //! hybrid transport, ZERO executor, or live SSDB engine.
 
+pub mod mcp_connectors;
+
+use mcp_connectors::ConnectorDirectory;
 use mh_agent::AgentDirectory;
 use mh_anp::AnpBinding;
 use mh_central::ControlPlane;
@@ -33,6 +36,7 @@ pub struct Runtime {
     pub agents: AgentDirectory,
     pub scheduler: Scheduler,
     pub sessions: GenerationFence,
+    pub mcp_connectors: ConnectorDirectory,
 }
 
 impl Runtime {
@@ -48,6 +52,8 @@ impl Runtime {
             agents: AgentDirectory::default(),
             scheduler: Scheduler::new(4),
             sessions: GenerationFence::new(),
+            mcp_connectors: ConnectorDirectory::new(128)
+                .expect("constant laboratory connector limit is valid"),
         }
     }
 

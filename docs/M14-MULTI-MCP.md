@@ -1,0 +1,17 @@
+# M14 — multi-MCP connector manager
+
+## M14-A: local lifecycle candidate
+
+This module is embedded in the laboratory SDK. It is not a public MCP server, network client, authenticator or execution engine. Registration and catalogue approval methods are trusted internal calls, not untrusted request handlers. The manager stores no bearer secrets and issues no credentials. Credential versions and current time must be supplied by a trusted authentication/policy adapter.
+
+Keys are tuples of application, tenant and connector, not concatenated strings or provider names. Multiple inbound and outbound records may be active together. Outbound endpoint references identify future reviewed endpoint configurations; they do not authorize DNS, URL resolution or arbitrary network connections. Sessions have bounded lifetimes and quotas and are confined to their issuing in-memory directory. Rotation, disable and revocation invalidate sessions; rotation and disable clear tool approval. A catalogue revision change invalidates approvals; discovery never confers execution permission. The SDK default permits 128 connector records and the standalone directory accepts a configured limit of 1 through 4096. Each connector allows at most 256 concurrent logical session records and 256 tool offers. These are conservative laboratory limits, not pricing limits.
+
+## Remaining implementation
+
+1. Qualify local unit tests and SDK composition. Test concurrent clients through a serialized service boundary, rather than claiming the in-memory state is a network session pool.
+2. Bind canonical AMF MCP gateway, descriptors and Guard. Inject Arcum Auth identity verification and exact operation approval; retain destination revalidation. No alternate authorization engine.
+3. Implement outbound MCP client lifecycle and discovery with reviewed endpoint resolution, network policy, TLS, credential custody, cancellation and protocol negotiation. No implicit authorization from untrusted metadata.
+4. Persist registry and approval state through live SSDB; verify crash/restart, revisions and revocation. Add bounded audit, per-connector operation quotas and reconnect policies.
+5. Qualify authenticated remote inbound MCP clients and independent outbound endpoints. Remote ZERO operations require qualified ANP and destination authority. Terminal's Ship UI and business policy remain in Terminal V4.
+
+See M14 in the milestone register. Production approval and two-host acceptance remain false.
