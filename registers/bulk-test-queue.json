@@ -134,7 +134,8 @@
       "status": "pending",
       "environment": "isolated Linux sandbox",
       "source_base": "e4b27eb19467231f9b63aa659e8ce4d8dcbb5484",
-      "requires": "Deterministic disclosure-clock fixture"
+      "requires": "Deterministic disclosure-clock fixture",
+      "source_revision": "4e78ff31a0c79b77d355acf2503fb66b4dbd54e3"
     }
   ],
   "source_revision": "26b535917fa22733aa8db98d07b29d19a64f99f8",
@@ -278,6 +279,26 @@
       "exit": 0,
       "log": "/workspace/scratch/mini-horizon-batch-f-build.log",
       "log_sha256": "b2febb54bcac7f32dacccc85535f6b0a7dc5b41ead22619de3aecbbcf302dd7a"
+    },
+    {
+      "ids": [
+        "MH-F02"
+      ],
+      "source_revision": "4e78ff31a0c79b77d355acf2503fb66b4dbd54e3",
+      "scope": "Pinned locked local workspace build only",
+      "command": [
+        "cargo",
+        "+1.89.0",
+        "--config",
+        "/workspace/scratch/mini-horizon-verified-source.toml",
+        "build",
+        "--locked",
+        "--offline",
+        "--workspace"
+      ],
+      "exit": 0,
+      "log": "/workspace/scratch/mini-horizon-discovery-disclosure-build.log",
+      "log_sha256": "54de58733fc121901fc97d618deeaf3bb0deb0925e0ecdfeb913302a3996fda8"
     }
   ],
   "local_environment": {
