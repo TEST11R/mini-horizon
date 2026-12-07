@@ -62,6 +62,7 @@ pub enum WorkError {
     IdempotencyConflict,
     Cancelled,
     DestinationDenied,
+    RemoteUnqualified,
     Quota,
 }
 
@@ -341,6 +342,15 @@ impl ResourceBudget {
     }
 }
 
+impl Scheduler {
+    /// Off-box work stays closed. A destination permit is not a network and
+    /// not a ZERO executor.
+    pub const fn dispatch_off_box(&self, _destination_permit: bool) -> Result<(), WorkError> {
+        let _ = self;
+        Err(WorkError::RemoteUnqualified)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -356,6 +366,10 @@ mod tests {
             Err(WorkError::DestinationDenied)
         );
         assert_eq!(sched.state(id), Some(JobState::Leased));
+        assert_eq!(
+            sched.dispatch_off_box(true),
+            Err(WorkError::RemoteUnqualified)
+        );
     }
 
     #[test]

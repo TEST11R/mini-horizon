@@ -1,5 +1,5 @@
 {
-  "checkpoint": "CP-003",
+  "checkpoint": "CP-004",
   "section": 17,
   "name": "two-host end-to-end acceptance",
   "satisfied": false,
@@ -24,7 +24,16 @@
     "a non-loopback inspection bind is refused",
     "two inbound MCP clients and two outbound endpoints, plus a third endpoint registered at runtime",
     "MCP discovery does not approve a tool; an approved call is inert until DurableGuard accepts it; replay is denied",
-    "shared bearer, cross-connector token, ceiling, quota, rotation, revocation and cancellation fail closed"
+    "shared bearer, cross-connector token, ceiling, quota, rotation, revocation and cancellation fail closed",
+    "sidecar mode rejects embedded and non-loopback admission; a wrong token is rejected; execute is refused; status is not qualified",
+    "peer membership fails closed when the host is unknown or the central link is down",
+    "filesystem and command effects stay closed even if every gate flag is set, because no executor is linked",
+    "ZERO admit denies compute, filesystem and command",
+    "off-box workload dispatch stays unqualified",
+    "Terminal V4 attach refuses and does not import source",
+    "unsigned and ML-DSA-named release manifests are rejected; rollback applies no bytes",
+    "distinct host ids on a claimed second machine still do not satisfy section 17",
+    "remote MCP bind is refused when the caller merely claims TLS"
   ],
   "not_demonstrated": [
     "QUIC",

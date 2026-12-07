@@ -1,5 +1,5 @@
 {
-  "checkpoint": "CP-003",
+  "checkpoint": "CP-004",
   "qualified": false,
   "production_approved": false,
   "two_host_acceptance": false,
@@ -45,70 +45,70 @@
       "name": "MCP and agent lifecycle",
       "status": "partial",
       "qualified": false,
-      "notes": "Agent credentials, budgets and non-expansion are tested. MCP gateway stays in amf-core and is linked, not reimplemented. No remote MCP acceptance. Full multi-connector lifecycle and gateway composition are tracked explicitly in M14; no singleton client restriction."
+      "notes": "Agent credentials, budgets and non-expansion are tested. MCP gateway stays in amf-core and is linked, not reimplemented. bind_remote_mcp refuses even if the caller claims TLS. No remote MCP acceptance. Full multi-connector lifecycle is M14."
     },
     {
       "id": "M06",
       "name": "Distributed workload execution",
       "status": "partial",
       "qualified": false,
-      "notes": "Local scheduler: priority, dependencies, generation-fenced leases, idempotency, cancellation, destination permit. Not distributed and not ZERO."
+      "notes": "Local scheduler: priority, dependencies, generation-fenced leases, idempotency, cancellation, destination permit. Off-box dispatch returns RemoteUnqualified even when a permit is passed. Not distributed and not ZERO."
     },
     {
       "id": "M07",
       "name": "SDK and optional daemon",
       "status": "partial",
       "qualified": false,
-      "notes": "laboratory() constructs an embedded runtime. production() is refused. horizon-peer remains an explicit laboratory TCP fixture. horizon-central can serve a loopback inspection API. That API is not authenticated and is not a sidecar IPC daemon."
+      "notes": "laboratory() constructs an embedded runtime. production() is refused. horizon-peer remains an explicit laboratory TCP fixture. horizon-central serves an unauthenticated loopback inspection API. mh-sidecar is a separate authenticated loopback socket for DeploymentMode::Sidecar only: status does not claim qualification, and the execute opcode is refused. It is not a production daemon."
     },
     {
       "id": "M08",
       "name": "Central registration and federation",
       "status": "partial",
       "qualified": false,
-      "notes": "Fresh policy fails closed when the link is down or stale, including through the loopback inspection API. No distributed network management service is deployed."
+      "notes": "Fresh policy fails closed when the link is down or stale, including through the loopback inspection API. Peer membership is metadata: an unknown peer is denied, and a registered peer is not reused after the link drops. No distributed network management service is deployed."
     },
     {
       "id": "M09",
       "name": "ZERO adapters",
-      "status": "not-implemented",
+      "status": "partial",
       "qualified": false,
-      "notes": "UnqualifiedZero never grants execution. arcum-zero was not imported."
+      "notes": "UnqualifiedZero never grants execution. admit() denies Compute, Filesystem, and Command. arcum-zero was not imported. The inspected commit is not a PASS."
     },
     {
       "id": "M10",
       "name": "Live SSDB persistence",
       "status": "not-implemented",
       "qualified": false,
-      "notes": "open_ssdb fails closed without a connection file. Engine qualification was not run."
+      "notes": "open_ssdb fails closed without a connection file. No second database was added. Engine qualification was not run."
     },
     {
       "id": "M11",
       "name": "Arcum Terminal V4 integration",
-      "status": "not-implemented",
+      "status": "partial",
       "qualified": false,
-      "notes": "No Terminal business logic and no Terminal source import. UNLICENSED tree was not copied."
+      "notes": "mh-product::attach(TerminalV4) refuses. Missing application authority is reported first. With authority asserted, the result is still SourceNotImported. UNLICENSED Terminal source was not copied. No terminal session or command behavior exists."
     },
     {
       "id": "M12",
       "name": "Multi-host adversarial qualification",
-      "status": "not-implemented",
+      "status": "partial",
       "qualified": false,
-      "notes": "Single-host process pair only. Does not satisfy the two-host acceptance gate."
+      "notes": "Host relation classifies identical identity, same machine, and distinct host ids. satisfies_section_17 returns false for every input, including distinct ids plus a claimed hybrid ANP flag. Single-host process pairs do not satisfy the gate."
     },
     {
       "id": "M13",
       "name": "Signed releases and installers",
-      "status": "not-implemented",
+      "status": "partial",
       "qualified": false,
-      "notes": "No signed release, installer, upgrade or rollback."
+      "notes": "mh-release rejects unsigned manifests, malformed digests, and any named algorithm including ML-DSA-65 because that algorithm is not linked. Rollback can record a version request and applies zero bytes. No installer and no signed release."
     },
     {
       "id": "M14",
       "name": "Reusable multi-MCP connector manager (AMF integration)",
       "status": "partial",
       "qualified": false,
-      "notes": "In-process connector manager is implemented and tested: two inbound clients, two outbound endpoints, a third endpoint added at runtime, shared-bearer rejection, discovery without approval, explicit approval, AMF DurableGuard replay, cross-connector denial, ceiling denial, rotation, revocation of one client, cancellation, quota, and reconnect delay. Not authenticated TLS. Not a live SSDB registry. Not an external MCP client. Not ANP or ZERO execution. Tool calls stay inert.",
+      "notes": "In-process connector manager is implemented and tested: two inbound clients, two outbound endpoints, a third endpoint added at runtime, shared-bearer rejection, discovery without approval, explicit approval, AMF DurableGuard replay, cross-connector denial, ceiling denial, rotation, revocation of one client, cancellation, quota, and reconnect delay. bind_remote_mcp refuses whether or not the caller claims TLS, so the cleartext laboratory listener is not reused. Not authenticated TLS. Not a live SSDB registry. Not an external MCP client. Not ANP or ZERO execution. Tool calls stay inert.",
       "requirements": [
         "Multiple simultaneous independently authenticated inbound MCP clients, including unknown conforming clients; one shared gateway may serve many independent connector identities.",
         "Register multiple independent outbound MCP server instances, including user-provided conforming endpoints; support protocol negotiation, discovery and explicit approval without hardcoded providers. Bound network destinations and untrusted metadata; never execute discovered tools merely because they are advertised.",

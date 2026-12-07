@@ -34,6 +34,28 @@ pub fn destination_permit(port: &impl ZeroPort) -> bool {
     !matches!(port.status(), ZeroStatus::NotQualified { .. })
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ZeroClass {
+    Compute,
+    Filesystem,
+    Command,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ZeroDecision {
+    Denied { commit: &'static str },
+}
+
+/// Every class is denied while the only adapter is unqualified.
+/// `arcum-zero` is not imported. Its inspected commit is not a PASS.
+#[must_use]
+pub fn admit(port: &impl ZeroPort, class: ZeroClass) -> ZeroDecision {
+    let _ = class;
+    match port.status() {
+        ZeroStatus::NotQualified { commit } => ZeroDecision::Denied { commit },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -41,5 +63,17 @@ mod tests {
     #[test]
     fn unqualified_zero_does_not_grant_execution() {
         assert!(!destination_permit(&UnqualifiedZero));
+        for class in [
+            ZeroClass::Compute,
+            ZeroClass::Filesystem,
+            ZeroClass::Command,
+        ] {
+            assert_eq!(
+                admit(&UnqualifiedZero, class),
+                ZeroDecision::Denied {
+                    commit: ZERO_COMMIT
+                }
+            );
+        }
     }
 }

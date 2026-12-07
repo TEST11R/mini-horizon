@@ -417,6 +417,17 @@ name = "mh-contracts"
 version = "0.1.0"
 
 [[package]]
+name = "mh-effect"
+version = "0.1.0"
+
+[[package]]
+name = "mh-host"
+version = "0.1.0"
+dependencies = [
+ "mh-contracts",
+]
+
+[[package]]
 name = "mh-link"
 version = "0.1.0"
 dependencies = [
@@ -442,6 +453,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "mh-product"
+version = "0.1.0"
+
+[[package]]
 name = "mh-profile"
 version = "0.1.0"
 dependencies = [
@@ -456,6 +471,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "mh-release"
+version = "0.1.0"
+dependencies = [
+ "mh-contracts",
+]
+
+[[package]]
 name = "mh-sdk"
 version = "0.1.0"
 dependencies = [
@@ -463,6 +485,9 @@ dependencies = [
  "mh-anp",
  "mh-central",
  "mh-contracts",
+ "mh-effect",
+ "mh-host",
+ "mh-product",
  "mh-profile",
  "mh-relay",
  "mh-session",
@@ -476,6 +501,14 @@ name = "mh-session"
 version = "0.1.0"
 dependencies = [
  "mh-contracts",
+]
+
+[[package]]
+name = "mh-sidecar"
+version = "0.1.0"
+dependencies = [
+ "mh-contracts",
+ "tokio",
 ]
 
 [[package]]

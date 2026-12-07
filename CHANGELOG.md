@@ -1,5 +1,26 @@
 # Changelog
 
+## CP-004 — 2026-12-07
+
+### Added
+
+- Authenticated loopback sidecar, separate from the inspection API.
+- Remote effect gate that does not execute filesystem or command work.
+- ZERO admission denials for compute, filesystem, and command.
+- Peer membership that fails closed without a fresh central link.
+- Off-box workload refusal.
+- Terminal V4 attach refusal without importing Terminal source.
+- Release verifier that rejects unsigned and unwired signatures. Rollback
+  applies no bytes.
+- Host-id classifier that does not satisfy the two-host gate.
+- Remote MCP bind refusal. A claimed TLS flag does not open a socket.
+
+### Not included
+
+- Hybrid handshake, canonical ANP link, QUIC, live SSDB, ZERO execution,
+  authenticated remote MCP, Terminal behavior, two-host acceptance, a signed
+  release.
+
 ## CP-003 — 2026-12-07
 
 ### Added

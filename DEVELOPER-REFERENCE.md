@@ -1,7 +1,7 @@
 # Developer reference
 
 Rust edition 2021. `unsafe_code` is forbidden. Clippy `all` is denied.
-Minimum `rust-version` is 1.88. CP-002 was built with 1.99 on Linux x86_64.
+Minimum `rust-version` is 1.88. CP-004 was built with 1.99 on Linux x86_64.
 
 ## Public entry points
 
@@ -20,6 +20,14 @@ Minimum `rust-version` is 1.88. CP-002 was built with 1.99 on Linux x86_64.
 | `mh_amf::LaboratoryGuard::memory` | `DurableGuard::from_store(MemoryKvStore)`. Not SSDB. |
 | `mh_amf::LaboratoryGuard::open_ssdb` | Pass-through to AMF. Missing file is an error. |
 | `mh_sdk::Runtime::production` | Always `Err(NotQualified)` in this checkpoint. |
+| `mh_sdk::Runtime::two_host_accepted` | Always false. |
+| `mh_sidecar::admission` | Sidecar mode and a loopback address, or an error. |
+| `mh_effect::authorize` | Never executes. All-open flags return `ExecutorAbsent`. |
+| `mh_release::verify` | Rejects unsigned and unwired algorithms. |
+| `mh_host::satisfies_section_17` | Always false. |
+| `mh_product::attach` | Terminal V4 is not imported. |
+| `mh_mcp::bind_remote_mcp` | Always `AuthenticatedTlsRequired`. |
+| `mh_zero::admit` | Denies compute, filesystem, and command. |
 | `mh_link::laboratory_call` | Cleartext length-prefixed frames. Two second read timeout. |
 | `horizon-peer laboratory-serve` | Installs one public fixture grant and prints `listening <addr>`. |
 

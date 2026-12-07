@@ -17,6 +17,9 @@ mh-session.workspace = true
 mh-ssdb.workspace = true
 mh-workload.workspace = true
 mh-zero.workspace = true
+mh-effect.workspace = true
+mh-host.workspace = true
+mh-product.workspace = true
 
 [lints]
 workspace = true

@@ -492,6 +492,18 @@ pub fn insert_grant(guard: &LaboratoryGuard, scope: InvocationScope) -> Result<(
         .map_err(|_| McpError::Protocol)
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RemoteBindError {
+    /// A boolean claim is not an authenticated TLS handshake.
+    /// Cleartext laboratory transport is not a substitute.
+    AuthenticatedTlsRequired,
+}
+
+/// Remote MCP ingress is refused in this checkpoint.
+pub const fn bind_remote_mcp(_claims_authenticated_tls: bool) -> Result<(), RemoteBindError> {
+    Err(RemoteBindError::AuthenticatedTlsRequired)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -837,5 +849,17 @@ mod tests {
         foreign.tenant = "tenant-b";
         foreign.app = "other";
         assert_eq!(manager.dispatch(foreign, &guard), Err(McpError::Unknown));
+    }
+
+    #[test]
+    fn remote_mcp_listener_is_not_the_laboratory_socket() {
+        assert_eq!(
+            bind_remote_mcp(false),
+            Err(RemoteBindError::AuthenticatedTlsRequired)
+        );
+        assert_eq!(
+            bind_remote_mcp(true),
+            Err(RemoteBindError::AuthenticatedTlsRequired)
+        );
     }
 }

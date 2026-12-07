@@ -1,6 +1,7 @@
 # Dependency register
 
-CP-003 direct dependencies. Transitive crates are locked in `Cargo.lock`.
+CP-004 direct dependencies. Transitive crates are locked in `Cargo.lock`.
+No new cryptographic provider was added in this checkpoint.
 No dependency audit tool was run beyond `cargo` resolving the lockfile.
 No advisory database scan is claimed.
 

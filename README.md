@@ -4,8 +4,21 @@ Native Rust composition runtime for application relays, sessions and
 destination authorization. Central Horizon is the optional control plane.
 Mini Horizon is the application-native engine.
 
-Checkpoint **CP-003** is a laboratory build. It is not production-approved
+Checkpoint **CP-004** is a laboratory build. It is not production-approved
 and it does not satisfy the two-host acceptance gate.
+
+## What is real in CP-004
+
+CP-003 remains, plus:
+
+- An authenticated sidecar socket on loopback. Embedded and federated modes
+  cannot open it. A public bind is refused. The execute opcode is refused.
+  This is not the unauthenticated inspection API.
+- Peer membership on the central record. Unknown peers and a dropped link
+  fail closed. Membership is not authority.
+- Explicit refusals for off-box workloads, remote filesystem and command
+  effects, Terminal V4 attach, unsigned releases, and a remote MCP listener.
+  None of those refusals are a qualified implementation of the missing plane.
 
 ## What is real in CP-003
 
@@ -91,6 +104,11 @@ The fixture grant is public test data. It has no authority outside that process.
 | `crates/mh-sdk` | Composition root |
 | `crates/mh-link` | Laboratory TCP fixture and logical streams |
 | `crates/mh-mcp` | Multi-MCP connector manager over AMF |
+| `crates/mh-sidecar` | Authenticated loopback sidecar |
+| `crates/mh-effect` | Remote effect gate, no executor |
+| `crates/mh-release` | Unsigned-release refusal |
+| `crates/mh-host` | Host identity classification |
+| `crates/mh-product` | Terminal attach refusal, no source import |
 | `crates/horizon-peer` | Laboratory process |
 | `crates/horizon-central` | Status and loopback inspection process |
 
