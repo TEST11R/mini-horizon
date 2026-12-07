@@ -45,5 +45,30 @@
       "status": "blocked",
       "requires": "Canonical providers, endpoint adapters and actual engine/transport qualification; not implemented by M14-C."
     }
-  ]
+  ],
+  "source_revision": "26b535917fa22733aa8db98d07b29d19a64f99f8",
+  "attempts": [
+    {
+      "ids": [
+        "MH-C01",
+        "MH-C02"
+      ],
+      "command": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "m14-gateway-probe"
+      ],
+      "scope": "Reduced pinned AMF gateway fixture, exact M14-C source blobs. Not full SDK.",
+      "exit": 124,
+      "result": "Timed out after reaching compilation of probe; no new test result.",
+      "log": "/data/arcum-lab/mh-m14.peYaXn/bulk-c/gateway-test.log"
+    }
+  ],
+  "local_environment": {
+    "sandbox": "Python/Node available; Rust and GitHub DNS unavailable.",
+    "queue_validator": "Six local Python unit tests passed; not product qualification."
+  }
 }
