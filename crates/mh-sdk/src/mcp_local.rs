@@ -50,7 +50,13 @@ impl<S> ProvisionedLocalEndpoint<S> {
         endpoint_ref: BoundedName,
         stream: S,
     ) -> Self {
-        Self { key, session, credential_version, endpoint_ref, stream }
+        Self {
+            key,
+            session,
+            credential_version,
+            endpoint_ref,
+            stream,
+        }
     }
 }
 
@@ -68,10 +74,16 @@ fn check<S>(
 ) -> Result<(), LocalDiscoveryError> {
     directory
         .check_authenticated_session(
-            &endpoint.key, &endpoint.session, endpoint.credential_version, time,
+            &endpoint.key,
+            &endpoint.session,
+            endpoint.credential_version,
+            time,
         )
         .map_err(LocalDiscoveryError::Lifecycle)?;
-    match directory.direction(&endpoint.key).map_err(LocalDiscoveryError::Lifecycle)? {
+    match directory
+        .direction(&endpoint.key)
+        .map_err(LocalDiscoveryError::Lifecycle)?
+    {
         Direction::Outbound { endpoint_ref } if endpoint_ref == &endpoint.endpoint_ref => Ok(()),
         _ => Err(LocalDiscoveryError::WrongEndpoint),
     }
@@ -91,12 +103,23 @@ async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
     });
     let mut bytes = serde_json::to_vec(&request).map_err(|_| LocalDiscoveryError::Protocol)?;
     bytes.push(b'\n');
-    stream.get_mut().write_all(&bytes).await.map_err(|_| LocalDiscoveryError::Transport)?;
-    stream.get_mut().flush().await.map_err(|_| LocalDiscoveryError::Transport)?;
+    stream
+        .get_mut()
+        .write_all(&bytes)
+        .await
+        .map_err(|_| LocalDiscoveryError::Transport)?;
+    stream
+        .get_mut()
+        .flush()
+        .await
+        .map_err(|_| LocalDiscoveryError::Transport)?;
 
     let mut response = Vec::new();
     loop {
-        let available = stream.fill_buf().await.map_err(|_| LocalDiscoveryError::Transport)?;
+        let available = stream
+            .fill_buf()
+            .await
+            .map_err(|_| LocalDiscoveryError::Transport)?;
         if available.is_empty() {
             return Err(LocalDiscoveryError::Transport);
         }
@@ -118,7 +141,10 @@ async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
     {
         return Err(LocalDiscoveryError::Protocol);
     }
-    let result = value.get("result").filter(|r| r.is_object()).ok_or(LocalDiscoveryError::Protocol)?;
+    let result = value
+        .get("result")
+        .filter(|r| r.is_object())
+        .ok_or(LocalDiscoveryError::Protocol)?;
     if result.get("resultType").and_then(Value::as_str) != Some("complete") {
         return Err(LocalDiscoveryError::Protocol);
     }
@@ -130,9 +156,14 @@ async fn discover<S: AsyncRead + AsyncWrite + Unpin>(
 ) -> Result<Vec<McpToolDescriptor>, LocalDiscoveryError> {
     let mut stream = BufReader::with_capacity(4096, stream);
     let discovery = exchange(&mut stream, 1, "server/discover").await?;
-    if !discovery.get("supportedVersions").and_then(Value::as_array)
+    if !discovery
+        .get("supportedVersions")
+        .and_then(Value::as_array)
         .is_some_and(|v| v.iter().any(|x| x.as_str() == Some(MCP_PROTOCOL_VERSION)))
-        || !discovery.get("capabilities").and_then(|c| c.get("tools")).is_some_and(Value::is_object)
+        || !discovery
+            .get("capabilities")
+            .and_then(|c| c.get("tools"))
+            .is_some_and(Value::is_object)
     {
         return Err(LocalDiscoveryError::Protocol);
     }
@@ -140,19 +171,36 @@ async fn discover<S: AsyncRead + AsyncWrite + Unpin>(
     if listed.get("nextCursor").is_some_and(|v| !v.is_null()) {
         return Err(LocalDiscoveryError::Protocol);
     }
-    let tools = listed.get("tools").and_then(Value::as_array).ok_or(LocalDiscoveryError::Protocol)?;
+    let tools = listed
+        .get("tools")
+        .and_then(Value::as_array)
+        .ok_or(LocalDiscoveryError::Protocol)?;
     if tools.len() > MAX_MCP_TOOLS {
         return Err(LocalDiscoveryError::ResourceLimit);
     }
-    tools.iter().map(|tool| {
-        Ok(McpToolDescriptor {
-            name: tool.get("name").and_then(Value::as_str).ok_or(LocalDiscoveryError::Protocol)?.into(),
-            description: tool.get("description").and_then(Value::as_str).ok_or(LocalDiscoveryError::Protocol)?.into(),
-            input_schema: tool.get("inputSchema").cloned().ok_or(LocalDiscoveryError::Protocol)?,
-            // A remote readOnlyHint is not trusted owner effect classification.
-            read_only: false,
+    tools
+        .iter()
+        .map(|tool| {
+            Ok(McpToolDescriptor {
+                name: tool
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .ok_or(LocalDiscoveryError::Protocol)?
+                    .into(),
+                description: tool
+                    .get("description")
+                    .and_then(Value::as_str)
+                    .ok_or(LocalDiscoveryError::Protocol)?
+                    .into(),
+                input_schema: tool
+                    .get("inputSchema")
+                    .cloned()
+                    .ok_or(LocalDiscoveryError::Protocol)?,
+                // A remote readOnlyHint is not trusted owner effect classification.
+                read_only: false,
+            })
         })
-    }).collect()
+        .collect()
 }
 
 /// Discover and stage one complete catalogue using canonical AMF descriptor
@@ -169,18 +217,42 @@ pub async fn discover_and_stage<S: AsyncRead + AsyncWrite + Unpin>(
         return Err(LocalDiscoveryError::InvalidDeadline);
     }
     {
-        let state = directory.lock().map_err(|_| LocalDiscoveryError::AuthorityUnavailable)?;
+        let state = directory
+            .lock()
+            .map_err(|_| LocalDiscoveryError::AuthorityUnavailable)?;
         check(&state, &endpoint, now()?)?;
     }
-    let ProvisionedLocalEndpoint { key, session, credential_version, endpoint_ref, stream } = endpoint;
+    let ProvisionedLocalEndpoint {
+        key,
+        session,
+        credential_version,
+        endpoint_ref,
+        stream,
+    } = endpoint;
     let descriptors = tokio::time::timeout(deadline, discover(stream))
-        .await.map_err(|_| LocalDiscoveryError::Timeout)??;
-    let binding = ProvisionedLocalEndpoint { key, session, credential_version, endpoint_ref, stream: () };
-    let mut state = directory.lock().map_err(|_| LocalDiscoveryError::AuthorityUnavailable)?;
+        .await
+        .map_err(|_| LocalDiscoveryError::Timeout)??;
+    let binding = ProvisionedLocalEndpoint {
+        key,
+        session,
+        credential_version,
+        endpoint_ref,
+        stream: (),
+    };
+    let mut state = directory
+        .lock()
+        .map_err(|_| LocalDiscoveryError::AuthorityUnavailable)?;
     let time = now()?;
     check(&state, &binding, time)?;
-    ConnectorCatalogue::stage(&mut state, &binding.key, &binding.session, time, revision, descriptors)
-        .map_err(LocalDiscoveryError::Catalogue)
+    ConnectorCatalogue::stage(
+        &mut state,
+        &binding.key,
+        &binding.session,
+        time,
+        revision,
+        descriptors,
+    )
+    .map_err(LocalDiscoveryError::Catalogue)
 }
 
 #[cfg(test)]
@@ -189,14 +261,28 @@ mod tests {
     use amf_core::mcp_gateway::{McpGateway, McpGatewayOutcome, McpServerInfo};
     use tokio::io::duplex;
 
-    fn provision() -> (Mutex<ConnectorDirectory>, ConnectorKey, Session, BoundedName) {
+    fn provision() -> (
+        Mutex<ConnectorDirectory>,
+        ConnectorKey,
+        Session,
+        BoundedName,
+    ) {
         let mut directory = ConnectorDirectory::new(8).unwrap();
         let key = ConnectorKey::parse("app", "tenant", "endpoint").unwrap();
         let reference = BoundedName::parse("local-provider").unwrap();
         let now = now().unwrap();
-        directory.register(
-            key.clone(), Direction::Outbound { endpoint_ref: reference.clone() }, 1, now + 120, 1, now,
-        ).unwrap();
+        directory
+            .register(
+                key.clone(),
+                Direction::Outbound {
+                    endpoint_ref: reference.clone(),
+                },
+                1,
+                now + 120,
+                1,
+                now,
+            )
+            .unwrap();
         let session = directory.open_session(&key, 1, now + 120, now).unwrap();
         (Mutex::new(directory), key, session, reference)
     }
@@ -206,19 +292,26 @@ mod tests {
         let (directory, key, session, endpoint_ref) = provision();
         let (client, server) = duplex(4096);
         let gateway = McpGateway::new(
-            McpServerInfo { name: "fixture".into(), version: "1".into() },
+            McpServerInfo {
+                name: "fixture".into(),
+                version: "1".into(),
+            },
             [McpToolDescriptor {
-                name: "inspect".into(), description: "fixture".into(),
+                name: "inspect".into(),
+                description: "fixture".into(),
                 input_schema: json!({"type":"object","properties":{},"additionalProperties":false}),
                 read_only: true,
             }],
-        ).unwrap();
+        )
+        .unwrap();
         let serve = async {
             let mut server = BufReader::new(server);
             for _ in 0..2 {
                 let mut request = Vec::new();
                 server.read_until(b'\n', &mut request).await.unwrap();
-                let McpGatewayOutcome::Response(response) = gateway.handle_stateless(&request).unwrap() else {
+                let McpGatewayOutcome::Response(response) =
+                    gateway.handle_stateless(&request).unwrap()
+                else {
                     panic!("expected canonical response");
                 };
                 let mut bytes = serde_json::to_vec(&response).unwrap();
@@ -230,15 +323,22 @@ mod tests {
         let staged = discover_and_stage(
             &directory,
             ProvisionedLocalEndpoint::new(key.clone(), session.clone(), 1, endpoint_ref, client),
-            1, Duration::from_secs(2),
+            1,
+            Duration::from_secs(2),
         );
         let (result, ()) = tokio::join!(staged, serve);
         let catalogue = result.unwrap();
         let offer = catalogue.descriptor_offer("inspect").unwrap();
         assert_eq!(
             directory.lock().unwrap().descriptor_is_approved(
-                &key, &session, now().unwrap(), 1, "inspect", offer.descriptor_digest,
-            ), Err(Error::NotApproved)
+                &key,
+                &session,
+                now().unwrap(),
+                1,
+                "inspect",
+                offer.descriptor_digest,
+            ),
+            Err(Error::NotApproved)
         );
     }
 
@@ -247,16 +347,27 @@ mod tests {
         let (directory, key, session, endpoint_ref) = provision();
         let (client, _server) = duplex(4096);
         let result = discover_and_stage(
-            &directory, ProvisionedLocalEndpoint::new(
-                key.clone(), session.clone(), 1, BoundedName::parse("wrong").unwrap(), client,
-            ), 1, Duration::from_secs(1),
-        ).await;
+            &directory,
+            ProvisionedLocalEndpoint::new(
+                key.clone(),
+                session.clone(),
+                1,
+                BoundedName::parse("wrong").unwrap(),
+                client,
+            ),
+            1,
+            Duration::from_secs(1),
+        )
+        .await;
         assert!(matches!(result, Err(LocalDiscoveryError::WrongEndpoint)));
         let (client, _server) = duplex(4096);
         let result = discover_and_stage(
-            &directory, ProvisionedLocalEndpoint::new(key, session, 1, endpoint_ref, client),
-            1, Duration::from_millis(10),
-        ).await;
+            &directory,
+            ProvisionedLocalEndpoint::new(key, session, 1, endpoint_ref, client),
+            1,
+            Duration::from_millis(10),
+        )
+        .await;
         assert!(matches!(result, Err(LocalDiscoveryError::Timeout)));
     }
 }

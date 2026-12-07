@@ -461,7 +461,9 @@ mod tests {
             discover_authenticated_tools(
                 &directory, &catalogue, &key, &session, &mut auth, &payload,
             ),
-            Err(PrepareCallError::Boundary(DispatchBoundaryError::IdentityMismatch))
+            Err(PrepareCallError::Boundary(
+                DispatchBoundaryError::IdentityMismatch
+            ))
         );
         assert_eq!(auth.calls, 2);
     }
