@@ -125,7 +125,8 @@
       ],
       "source_base": "01d1a3502d9eceb73793bf18472df9ccdabae1bc",
       "status": "pending",
-      "environment": "isolated Linux sandbox"
+      "environment": "isolated Linux sandbox",
+      "source_revision": "6cc3e28b301c6780c5245373c2eaf86a35bb2dd6"
     }
   ],
   "source_revision": "26b535917fa22733aa8db98d07b29d19a64f99f8",
@@ -228,6 +229,47 @@
       "exit": 0,
       "log": "/workspace/scratch/mini-horizon-auth-build.log",
       "log_sha256": "3add91ec1fae9bd1294a343b3d40b5e88df8fbd1aa3d62d06c07cbd39a843f9a"
+    },
+    {
+      "ids": [
+        "MH-F01"
+      ],
+      "source_revision": "6cc3e28b301c6780c5245373c2eaf86a35bb2dd6",
+      "scope": "Local Linux sandbox, Rust 1.89.0, previously blob-verified pinned Cargo directory source. Build validation only.",
+      "command": [
+        "cargo",
+        "+1.89.0",
+        "--config",
+        "/workspace/scratch/mini-horizon-verified-source.toml",
+        "check",
+        "--offline",
+        "--locked",
+        "--workspace",
+        "--all-targets"
+      ],
+      "exit": 0,
+      "log": "/workspace/scratch/mini-horizon-batch-f-check.log",
+      "log_sha256": "2638b2a51c1055f28cc2403742638b5399be0e80c70a4d14856b4d2a2f47ee68"
+    },
+    {
+      "ids": [
+        "MH-F01"
+      ],
+      "source_revision": "6cc3e28b301c6780c5245373c2eaf86a35bb2dd6",
+      "scope": "Local Linux sandbox, Rust 1.89.0, previously blob-verified pinned Cargo directory source. Build validation only.",
+      "command": [
+        "cargo",
+        "+1.89.0",
+        "--config",
+        "/workspace/scratch/mini-horizon-verified-source.toml",
+        "build",
+        "--offline",
+        "--locked",
+        "--workspace"
+      ],
+      "exit": 0,
+      "log": "/workspace/scratch/mini-horizon-batch-f-build.log",
+      "log_sha256": "b2febb54bcac7f32dacccc85535f6b0a7dc5b41ead22619de3aecbbcf302dd7a"
     }
   ],
   "local_environment": {
