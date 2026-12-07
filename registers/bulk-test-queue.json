@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "baseline": "3a35a457c5da72d5cb0d6c17aedf87fe1611e9f3",
+  "batch": "M14-C",
+  "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
+  "pending": [
+    {
+      "id": "MH-C01",
+      "work": "connector backoff and consent fence",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-sdk",
+        "mcp_connectors::tests"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "MH-C02",
+      "work": "AMF approved catalogue and stale call rejection",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-sdk",
+        "mcp_gateway::tests"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "MH-C03",
+      "work": "full workspace format, lint, test",
+      "command": [
+        "sh",
+        "scripts/verify.sh"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "MH-C04",
+      "work": "live SSDB, independent inbound/outbound authenticated TLS clients and two-host ANP/ZERO",
+      "status": "blocked",
+      "requires": "Canonical providers, endpoint adapters and actual engine/transport qualification; not implemented by M14-C."
+    }
+  ]
+}

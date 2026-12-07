@@ -48,6 +48,7 @@ pub struct PreparedCall {
     key: ConnectorKey,
     session: Session,
     revision: u64,
+    consent_epoch: u64,
     call: McpToolCall,
 }
 
@@ -154,6 +155,7 @@ impl ConnectorCatalogue {
                 key: self.key.clone(),
                 session: session.clone(),
                 revision: self.revision,
+                consent_epoch: directory.consent_epoch(&self.key, session, now, self.revision)?,
                 call,
             })),
             _ => Err(GatewayError::Unsupported),
@@ -178,6 +180,11 @@ impl ConnectorCatalogue {
         // Both handles must belong to this directory, even when their
         // numeric IDs and credential versions happen to match.
         directory.check_session(&self.key, &prepared.session, now)?;
+        if directory.consent_epoch(&self.key, session, now, self.revision)?
+            != prepared.consent_epoch
+        {
+            return Err(Error::Stale.into());
+        }
         let offer = self
             .descriptor_offer(&prepared.call.tool_name)
             .ok_or(GatewayError::Descriptor)?;
@@ -347,6 +354,31 @@ mod tests {
         d.disconnect(&key, &session).unwrap();
         assert_eq!(
             c.recheck(&d, &session, 4, &call),
+            Err(GatewayError::Lifecycle(Error::Stale))
+        );
+    }
+
+    #[test]
+    fn prepared_call_cannot_revive_after_tool_reapproval() {
+        let mut d = ConnectorDirectory::new(8).unwrap();
+        let (key, session) = add(&mut d, "a");
+        let c =
+            ConnectorCatalogue::stage(&mut d, &key, &session, 3, 1, vec![descriptor("inspect")])
+                .unwrap();
+        approve(&mut d, &key, &session, &c, "inspect");
+        let Prepared::ToolCall(call) = c
+            .prepare(&d, &session, 4, &request("tools/call", Some("inspect")))
+            .unwrap()
+        else {
+            panic!("expected inert call");
+        };
+        let digest = c.descriptor_offer("inspect").unwrap().descriptor_digest;
+        d.withdraw_descriptor(&key, &session, 4, 1, "inspect", digest)
+            .unwrap();
+        d.approve_descriptor(&key, &session, 5, 1, "inspect", digest)
+            .unwrap();
+        assert_eq!(
+            c.recheck(&d, &session, 5, &call),
             Err(GatewayError::Lifecycle(Error::Stale))
         );
     }

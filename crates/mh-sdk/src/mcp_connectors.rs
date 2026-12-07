@@ -54,15 +54,26 @@ pub enum Error {
     Expired,
     Stale,
     NotApproved,
+    Backoff,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Session {
     instance: Arc<()>,
     key: ConnectorKey,
     id: u64,
     credential_version: u64,
 }
+
+impl PartialEq for Session {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.instance, &other.instance)
+            && self.key == other.key
+            && self.id == other.id
+            && self.credential_version == other.credential_version
+    }
+}
+impl Eq for Session {}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ToolOffer {
@@ -82,9 +93,17 @@ struct Entry {
     catalogue_revision: u64,
     offers: BTreeMap<String, [u8; 32]>,
     approved: BTreeSet<String>,
+    consent_epoch: u64,
+    failures: u32,
+    retry_at: u64,
 }
 
 impl Entry {
+    fn bump_consent(&mut self) -> Result<(), Error> {
+        self.consent_epoch = self.consent_epoch.checked_add(1).ok_or(Error::Capacity)?;
+        Ok(())
+    }
+
     fn check(&self, version: u64, now: u64) -> Result<(), Error> {
         if self.revoked {
             return Err(Error::Revoked);
@@ -159,6 +178,9 @@ impl ConnectorDirectory {
                 catalogue_revision: 0,
                 offers: BTreeMap::new(),
                 approved: BTreeSet::new(),
+                consent_epoch: 0,
+                failures: 0,
+                retry_at: 0,
             },
         );
         Ok(())
@@ -172,6 +194,9 @@ impl ConnectorDirectory {
         let entry = self.entries.get_mut(key).ok_or(Error::Unknown)?;
         if entry.revoked {
             return Err(Error::Revoked);
+        }
+        if !enabled {
+            entry.bump_consent()?;
         }
         entry.enabled = enabled;
         if !enabled {
@@ -203,7 +228,10 @@ impl ConnectorDirectory {
         if version <= entry.credential_version || expires <= now {
             return Err(Error::Stale);
         }
+        entry.bump_consent()?;
         entry.credential_version = version;
+        entry.failures = 0;
+        entry.retry_at = 0;
         entry.credential_expiry = expires;
         entry.sessions.clear();
         // Require fresh tool approval after a credential identity change.
@@ -222,6 +250,9 @@ impl ConnectorDirectory {
     ) -> Result<Session, Error> {
         let entry = self.entries.get_mut(key).ok_or(Error::Unknown)?;
         entry.check(version, now)?;
+        if now < entry.retry_at {
+            return Err(Error::Backoff);
+        }
         if expires <= now || expires > entry.credential_expiry {
             return Err(Error::Expired);
         }
@@ -313,6 +344,7 @@ impl ConnectorDirectory {
                 return Err(Error::Invalid);
             }
         }
+        entry.bump_consent()?;
         entry.offers = next;
         entry.catalogue_revision = revision;
         entry.approved.clear();
@@ -335,7 +367,83 @@ impl ConnectorDirectory {
         if entry.catalogue_revision != revision || entry.offers.get(tool) != Some(&digest) {
             return Err(Error::Stale);
         }
-        entry.approved.insert(tool.to_owned());
+        if !entry.approved.contains(tool) {
+            entry.bump_consent()?;
+            entry.approved.insert(tool.to_owned());
+        }
+        Ok(())
+    }
+
+    /// Trusted management adapter withdraws consent for one tool. Previously
+    /// prepared calls remain invalid even if the same descriptor is reapproved.
+    pub fn withdraw_descriptor(
+        &mut self,
+        key: &ConnectorKey,
+        session: &Session,
+        now: u64,
+        revision: u64,
+        tool: &str,
+        digest: [u8; 32],
+    ) -> Result<(), Error> {
+        self.check_session(key, session, now)?;
+        let entry = self.entries.get_mut(key).ok_or(Error::Unknown)?;
+        if entry.catalogue_revision != revision || entry.offers.get(tool) != Some(&digest) {
+            return Err(Error::Stale);
+        }
+        if entry.approved.contains(tool) {
+            entry.bump_consent()?;
+            entry.approved.remove(tool);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn consent_epoch(
+        &self,
+        key: &ConnectorKey,
+        session: &Session,
+        now: u64,
+        revision: u64,
+    ) -> Result<u64, Error> {
+        self.check_catalogue(key, session, now, revision)?;
+        Ok(self.entries.get(key).ok_or(Error::Unknown)?.consent_epoch)
+    }
+
+    /// Outbound transport failure reported by the trusted adapter. Close only
+    /// this session and back off new sessions for this connector. No automatic
+    /// retry or replay of a tool call is performed here.
+    pub fn transport_failed(
+        &mut self,
+        key: &ConnectorKey,
+        session: &Session,
+        now: u64,
+    ) -> Result<u64, Error> {
+        self.check_session(key, session, now)?;
+        let entry = self.entries.get_mut(key).ok_or(Error::Unknown)?;
+        if !matches!(&entry.direction, Direction::Outbound { .. }) {
+            return Err(Error::Invalid);
+        }
+        entry.sessions.remove(&session.id);
+        entry.failures = entry.failures.saturating_add(1).min(7);
+        let delay = (1_u64 << (entry.failures - 1)).min(60);
+        entry.retry_at = entry.retry_at.max(now.saturating_add(delay));
+        Ok(entry.retry_at)
+    }
+
+    /// Only a positively verified outbound protocol handshake may reset the
+    /// backoff. A failed or stale session cannot clear it.
+    pub fn transport_ready(
+        &mut self,
+        key: &ConnectorKey,
+        session: &Session,
+        now: u64,
+    ) -> Result<(), Error> {
+        self.check_session(key, session, now)?;
+        let entry = self.entries.get_mut(key).ok_or(Error::Unknown)?;
+        if !matches!(&entry.direction, Direction::Outbound { .. }) || now < entry.retry_at {
+            return Err(Error::Invalid);
+        }
+        entry.failures = 0;
+        entry.retry_at = 0;
         Ok(())
     }
 
@@ -546,6 +654,47 @@ mod tests {
         assert_eq!(second.check_session(&a, &foreign, 3), Err(Error::Unknown));
         assert_eq!(second.disconnect(&a, &foreign), Err(Error::Unknown));
         assert_eq!(second.check_session(&a, &local, 3), Ok(()));
+    }
+
+    #[test]
+    fn tool_withdrawal_and_reapproval_advance_consent() {
+        let mut d = directory();
+        let k = key("app", "tenant", "a");
+        add(&mut d, &k, outbound("custom"));
+        let s = open(&mut d, &k);
+        d.stage_catalogue(&k, &s, 3, 1, &[offer(1)]).unwrap();
+        d.approve_descriptor(&k, &s, 3, 1, "inspect", [1; 32])
+            .unwrap();
+        let epoch = d.consent_epoch(&k, &s, 3, 1).unwrap();
+        d.withdraw_descriptor(&k, &s, 4, 1, "inspect", [1; 32])
+            .unwrap();
+        assert_eq!(
+            d.descriptor_is_approved(&k, &s, 4, 1, "inspect", [1; 32]),
+            Err(Error::NotApproved)
+        );
+        d.approve_descriptor(&k, &s, 5, 1, "inspect", [1; 32])
+            .unwrap();
+        assert!(d.consent_epoch(&k, &s, 5, 1).unwrap() > epoch);
+    }
+
+    #[test]
+    fn backoff_is_per_outbound_connector_and_does_not_replay() {
+        let mut d = directory();
+        let a = key("app", "tenant", "a");
+        let b = key("app", "tenant", "b");
+        add(&mut d, &a, outbound("custom-a"));
+        add(&mut d, &b, outbound("custom-b"));
+        let sa = open(&mut d, &a);
+        let sb = open(&mut d, &b);
+        assert_eq!(d.transport_failed(&a, &sa, 3), Ok(4));
+        assert_eq!(d.check_session(&a, &sa, 3), Err(Error::Stale));
+        assert_eq!(d.open_session(&a, 1, 50, 3), Err(Error::Backoff));
+        assert_eq!(d.check_session(&b, &sb, 3), Ok(()));
+        let retry = d.open_session(&a, 1, 50, 4).unwrap();
+        assert_eq!(d.transport_failed(&a, &retry, 4), Ok(6));
+        let fresh = d.open_session(&a, 1, 50, 6).unwrap();
+        d.transport_ready(&a, &fresh, 6).unwrap();
+        assert_eq!(d.transport_failed(&a, &fresh, 7), Ok(8));
     }
 
     #[test]
