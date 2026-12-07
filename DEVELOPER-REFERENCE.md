@@ -1,0 +1,51 @@
+# Developer reference
+
+Rust edition 2021. `unsafe_code` is forbidden. Clippy `all` is denied.
+Minimum `rust-version` is 1.88. CP-001 was built with 1.99.
+
+## Public entry points
+
+| Item | Behavior |
+| --- | --- |
+| `mh_profile::negotiate` | Returns `LaboratoryLoopback` only for an explicit laboratory policy. Mandatory hybrid returns `DowngradeRejected` or `HybridUnwired`. |
+| `mh_session::GenerationFence::admit` | Generation `0` is invalid. A lower generation after a higher one is stale. |
+| `mh_session::backoff_delay_ms` | 200 ms base, exponential, capped, deterministic jitter. |
+| `mh_session::OutboundQueue` | Heartbeats dequeue before data. |
+| `mh_relay::RelayFabric::route` | Denies cross-application, stale enrollment, and untrusted hops. |
+| `mh_agent::AgentDirectory::effective_capabilities` | Intersection of agent capabilities and the ticket. |
+| `mh_workload::Scheduler` | Priority queue, dependency unblock, lease generation, idempotency conflict. |
+| `mh_central::ControlPlane::fresh_policy` | Requires `link_up` and an unexpired fetch time. |
+| `mh_amf::LaboratoryGuard::memory` | `DurableGuard::from_store(MemoryKvStore)`. Not SSDB. |
+| `mh_amf::LaboratoryGuard::open_ssdb` | Pass-through to AMF. Missing file is an error. |
+| `mh_sdk::Runtime::production` | Always `Err(NotQualified)` in this checkpoint. |
+| `mh_link::laboratory_call` | Cleartext length-prefixed frames. Two second read timeout. |
+| `horizon-peer laboratory-serve` | Installs one public fixture grant and prints `listening <addr>`. |
+
+## Laboratory frame tags
+
+| Tag | Frame |
+| --- | --- |
+| 1 | Hello |
+| 2 | HelloOk |
+| 3 | HelloReject |
+| 4 | Heartbeat |
+| 5 | Invoke |
+| 6 | Result |
+
+Result code `0` is the echo payload. Code `9` is AMF replay. Code `1` on
+`HelloReject` means the peer required hybrid key establishment, which this
+transport cannot offer.
+
+## AMF types used, not copied
+
+- `amf_contracts::InvocationScope`
+- `amf_contracts::stream::StreamReceiver`
+- `amf_guard::DurableGuard::{insert_grant, authorize, revoke, open_ssdb, from_store}`
+- `amf_storage::MemoryKvStore`
+- `amf_core::ServiceCatalogue`
+
+## Verify
+
+```sh
+sh scripts/verify.sh
+```

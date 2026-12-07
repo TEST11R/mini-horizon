@@ -1,0 +1,272 @@
+#![forbid(unsafe_code)]
+
+//! Session generation, heartbeat priority, backoff and quotas.
+//!
+//! This is the composition runtime's session state. It is not canonical ANP
+//! and it does not provide transport confidentiality.
+
+use std::collections::{BTreeMap, VecDeque};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SessionError {
+    InvalidGeneration,
+    StaleGeneration,
+    Quota,
+    HeartbeatStale,
+    Closed,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GenerationFence {
+    current: u64,
+}
+
+impl GenerationFence {
+    pub const fn new() -> Self {
+        Self { current: 0 }
+    }
+
+    pub const fn current(&self) -> u64 {
+        self.current
+    }
+
+    pub fn admit(&mut self, generation: u64) -> Result<(), SessionError> {
+        if generation == 0 {
+            return Err(SessionError::InvalidGeneration);
+        }
+        if self.current != 0 && generation < self.current {
+            return Err(SessionError::StaleGeneration);
+        }
+        if generation > self.current {
+            self.current = generation;
+        }
+        Ok(())
+    }
+}
+
+impl Default for GenerationFence {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Deterministic exponential backoff with bounded jitter.
+///
+/// `jitter_unit` is `0..=1000`. The delay stays within 80%..=100% of the
+/// capped exponential base and never exceeds `cap_ms`.
+pub fn backoff_delay_ms(attempt: u32, cap_ms: u64, jitter_unit: u16) -> u64 {
+    let exp = attempt.min(10);
+    let base = 200u64.saturating_mul(1_u64 << exp).min(cap_ms.max(1));
+    let span = base / 5;
+    let unit = u64::from(jitter_unit.min(1000));
+    let delta = span.saturating_mul(unit) / 1000;
+    base.saturating_sub(span)
+        .saturating_add(delta)
+        .min(cap_ms.max(1))
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Outbound {
+    Heartbeat { generation: u64 },
+    Data { stream_id: u32, bytes: Vec<u8> },
+}
+
+#[derive(Debug)]
+pub struct OutboundQueue {
+    heartbeats: VecDeque<Outbound>,
+    data: VecDeque<Outbound>,
+    cap: usize,
+}
+
+impl OutboundQueue {
+    pub fn new(cap: usize) -> Self {
+        Self {
+            heartbeats: VecDeque::new(),
+            data: VecDeque::new(),
+            cap,
+        }
+    }
+
+    pub fn push(&mut self, item: Outbound) -> Result<(), SessionError> {
+        if self.len() >= self.cap {
+            return Err(SessionError::Quota);
+        }
+        match item {
+            Outbound::Heartbeat { .. } => self.heartbeats.push_back(item),
+            Outbound::Data { .. } => self.data.push_back(item),
+        }
+        Ok(())
+    }
+
+    pub fn pop(&mut self) -> Option<Outbound> {
+        self.heartbeats
+            .pop_front()
+            .or_else(|| self.data.pop_front())
+    }
+
+    pub fn len(&self) -> usize {
+        self.heartbeats.len() + self.data.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+}
+
+#[derive(Debug)]
+pub struct ConnectionPool {
+    max_conns: usize,
+    open: usize,
+}
+
+impl ConnectionPool {
+    pub const fn new(max_conns: usize) -> Self {
+        Self { max_conns, open: 0 }
+    }
+
+    pub fn acquire(&mut self) -> Result<(), SessionError> {
+        if self.open >= self.max_conns {
+            return Err(SessionError::Quota);
+        }
+        self.open += 1;
+        Ok(())
+    }
+
+    pub fn release(&mut self) {
+        self.open = self.open.saturating_sub(1);
+    }
+
+    pub const fn open(&self) -> usize {
+        self.open
+    }
+}
+
+#[derive(Debug)]
+pub struct StreamQuota {
+    max_streams: usize,
+    open: BTreeMap<u32, ()>,
+}
+
+impl StreamQuota {
+    pub fn new(max_streams: usize) -> Self {
+        Self {
+            max_streams,
+            open: BTreeMap::new(),
+        }
+    }
+
+    pub fn open_stream(&mut self, id: u32) -> Result<(), SessionError> {
+        if id == 0 || self.open.contains_key(&id) {
+            return Err(SessionError::Closed);
+        }
+        if self.open.len() >= self.max_streams {
+            return Err(SessionError::Quota);
+        }
+        self.open.insert(id, ());
+        Ok(())
+    }
+
+    pub fn close_stream(&mut self, id: u32) -> Result<(), SessionError> {
+        if self.open.remove(&id).is_none() {
+            return Err(SessionError::Closed);
+        }
+        Ok(())
+    }
+
+    pub fn len(&self) -> usize {
+        self.open.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.open.is_empty()
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct HeartbeatClock {
+    last_unix: u64,
+    window_secs: u64,
+}
+
+impl HeartbeatClock {
+    pub const fn new(window_secs: u64) -> Self {
+        Self {
+            last_unix: 0,
+            window_secs,
+        }
+    }
+
+    pub const fn beat(&mut self, now_unix: u64) {
+        self.last_unix = now_unix;
+    }
+
+    pub const fn check(&self, now_unix: u64) -> Result<(), SessionError> {
+        if self.last_unix == 0 || now_unix.saturating_sub(self.last_unix) > self.window_secs {
+            return Err(SessionError::HeartbeatStale);
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stale_generation_is_rejected_after_reconnect() {
+        let mut fence = GenerationFence::new();
+        assert!(fence.admit(1).is_ok());
+        assert!(fence.admit(1).is_ok());
+        assert!(fence.admit(2).is_ok());
+        assert_eq!(fence.admit(1), Err(SessionError::StaleGeneration));
+        assert_eq!(fence.admit(0), Err(SessionError::InvalidGeneration));
+    }
+
+    #[test]
+    fn backoff_is_capped_and_jitter_changes_delay() {
+        let low = backoff_delay_ms(0, 10_000, 0);
+        let high = backoff_delay_ms(0, 10_000, 1000);
+        assert!(low < high);
+        assert!(high <= 200);
+        let capped = backoff_delay_ms(30, 1_500, 1000);
+        assert!(capped <= 1_500);
+        assert!(backoff_delay_ms(3, 10_000, 0) > backoff_delay_ms(1, 10_000, 1000));
+    }
+
+    #[test]
+    fn heartbeats_leave_the_queue_before_data() {
+        let mut q = OutboundQueue::new(4);
+        q.push(Outbound::Data {
+            stream_id: 1,
+            bytes: vec![1],
+        })
+        .unwrap();
+        q.push(Outbound::Heartbeat { generation: 3 }).unwrap();
+        assert_eq!(q.pop(), Some(Outbound::Heartbeat { generation: 3 }));
+        assert!(matches!(q.pop(), Some(Outbound::Data { .. })));
+    }
+
+    #[test]
+    fn pool_and_stream_quotas_fail_closed() {
+        let mut pool = ConnectionPool::new(1);
+        assert!(pool.acquire().is_ok());
+        assert_eq!(pool.acquire(), Err(SessionError::Quota));
+        pool.release();
+        assert!(pool.acquire().is_ok());
+
+        let mut streams = StreamQuota::new(1);
+        assert!(streams.open_stream(1).is_ok());
+        assert_eq!(streams.open_stream(2), Err(SessionError::Quota));
+        assert!(streams.close_stream(1).is_ok());
+        assert!(streams.open_stream(2).is_ok());
+    }
+
+    #[test]
+    fn stale_heartbeat_blocks_work() {
+        let mut clock = HeartbeatClock::new(5);
+        assert_eq!(clock.check(10), Err(SessionError::HeartbeatStale));
+        clock.beat(10);
+        assert!(clock.check(15).is_ok());
+        assert_eq!(clock.check(16), Err(SessionError::HeartbeatStale));
+    }
+}

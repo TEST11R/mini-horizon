@@ -1,0 +1,401 @@
+#![forbid(unsafe_code)]
+
+//! Placement, leases, retries and idempotency.
+//!
+//! Central Horizon may suggest a worker. Execution still requires an explicit
+//! destination permit. This crate does not replace the AMF workflow engine.
+
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
+
+use mh_contracts::BoundedName;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+pub struct JobId(u64);
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct WorkerId(BoundedName);
+
+impl WorkerId {
+    pub fn parse(value: impl Into<String>) -> Result<Self, mh_contracts::ContractError> {
+        Ok(Self(BoundedName::parse(value)?))
+    }
+
+    pub fn as_str(&self) -> &str {
+        self.0.as_str()
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum JobState {
+    Blocked,
+    Ready,
+    Leased,
+    Succeeded,
+    Failed,
+    Cancelled,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Job {
+    pub id: JobId,
+    pub priority: u8,
+    pub deps: BTreeSet<JobId>,
+    pub state: JobState,
+    pub attempts: u32,
+    pub max_attempts: u32,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Lease {
+    pub job: JobId,
+    pub generation: u64,
+    pub until_unix: u64,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum WorkError {
+    Unknown,
+    Blocked,
+    Busy,
+    StaleLease,
+    AttemptsExhausted,
+    IdempotencyConflict,
+    Cancelled,
+    DestinationDenied,
+    Quota,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct StoredResult {
+    output: Vec<u8>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct Ranked {
+    priority: u8,
+    seq: u64,
+    id: JobId,
+}
+
+impl Ord for Ranked {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.priority
+            .cmp(&other.priority)
+            .then_with(|| other.seq.cmp(&self.seq))
+            .then_with(|| self.id.cmp(&other.id))
+    }
+}
+
+impl PartialOrd for Ranked {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+#[derive(Debug)]
+pub struct Scheduler {
+    jobs: BTreeMap<JobId, Job>,
+    queue: BinaryHeap<Ranked>,
+    leases: BTreeMap<JobId, Lease>,
+    results: BTreeMap<String, StoredResult>,
+    workers: BTreeMap<String, WorkerId>,
+    next_id: u64,
+    seq: u64,
+    leased: u32,
+    max_leased: u32,
+}
+
+impl Scheduler {
+    pub fn new(max_leased: u32) -> Self {
+        Self {
+            jobs: BTreeMap::new(),
+            queue: BinaryHeap::new(),
+            leases: BTreeMap::new(),
+            results: BTreeMap::new(),
+            workers: BTreeMap::new(),
+            next_id: 1,
+            seq: 0,
+            leased: 0,
+            max_leased,
+        }
+    }
+
+    pub fn register_worker(&mut self, worker: WorkerId) {
+        self.workers.insert(worker.as_str().to_owned(), worker);
+    }
+
+    pub fn submit(&mut self, priority: u8, deps: BTreeSet<JobId>, max_attempts: u32) -> JobId {
+        let id = JobId(self.next_id);
+        self.next_id += 1;
+        let ready = deps.iter().all(|dep| self.is_succeeded(*dep));
+        let state = if ready {
+            JobState::Ready
+        } else {
+            JobState::Blocked
+        };
+        if ready {
+            self.enqueue(id, priority);
+        }
+        self.jobs.insert(
+            id,
+            Job {
+                id,
+                priority,
+                deps,
+                state,
+                attempts: 0,
+                max_attempts,
+            },
+        );
+        id
+    }
+
+    pub fn claim(
+        &mut self,
+        worker: &str,
+        generation: u64,
+        now_unix: u64,
+        lease_secs: u64,
+    ) -> Result<Lease, WorkError> {
+        if !self.workers.contains_key(worker) {
+            return Err(WorkError::Unknown);
+        }
+        self.release_expired(now_unix);
+        if self.leased >= self.max_leased {
+            return Err(WorkError::Quota);
+        }
+        let ranked = self.queue.pop().ok_or(WorkError::Unknown)?;
+        let job = self.jobs.get_mut(&ranked.id).ok_or(WorkError::Unknown)?;
+        if job.state != JobState::Ready {
+            return Err(WorkError::Busy);
+        }
+        job.state = JobState::Leased;
+        job.attempts = job.attempts.saturating_add(1);
+        self.leased = self.leased.saturating_add(1);
+        let lease = Lease {
+            job: ranked.id,
+            generation,
+            until_unix: now_unix.saturating_add(lease_secs),
+        };
+        self.leases.insert(ranked.id, lease);
+        Ok(lease)
+    }
+
+    pub fn complete(
+        &mut self,
+        job: JobId,
+        generation: u64,
+        idempotency_key: &str,
+        output: Vec<u8>,
+        destination_permit: bool,
+    ) -> Result<Vec<u8>, WorkError> {
+        if !destination_permit {
+            return Err(WorkError::DestinationDenied);
+        }
+        let record = self.jobs.get(&job).ok_or(WorkError::Unknown)?;
+        if record.state == JobState::Cancelled {
+            return Err(WorkError::Cancelled);
+        }
+        if let Some(prev) = self.results.get(idempotency_key) {
+            if prev.output != output {
+                return Err(WorkError::IdempotencyConflict);
+            }
+            return Ok(prev.output.clone());
+        }
+        let lease = self
+            .leases
+            .get(&job)
+            .copied()
+            .ok_or(WorkError::StaleLease)?;
+        if lease.generation != generation {
+            return Err(WorkError::StaleLease);
+        }
+        let record = self.jobs.get_mut(&job).ok_or(WorkError::Unknown)?;
+        if record.state == JobState::Cancelled {
+            return Err(WorkError::Cancelled);
+        }
+        record.state = JobState::Succeeded;
+        self.leases.remove(&job);
+        self.leased = self.leased.saturating_sub(1);
+        self.results.insert(
+            idempotency_key.to_owned(),
+            StoredResult {
+                output: output.clone(),
+            },
+        );
+        self.unblock();
+        Ok(output)
+    }
+
+    pub fn fail(&mut self, job: JobId, generation: u64) -> Result<JobState, WorkError> {
+        let lease = self
+            .leases
+            .get(&job)
+            .copied()
+            .ok_or(WorkError::StaleLease)?;
+        if lease.generation != generation {
+            return Err(WorkError::StaleLease);
+        }
+        self.leases.remove(&job);
+        self.leased = self.leased.saturating_sub(1);
+        let record = self.jobs.get_mut(&job).ok_or(WorkError::Unknown)?;
+        if record.attempts >= record.max_attempts {
+            record.state = JobState::Failed;
+            return Err(WorkError::AttemptsExhausted);
+        }
+        record.state = JobState::Ready;
+        let priority = record.priority;
+        self.enqueue(job, priority);
+        Ok(JobState::Ready)
+    }
+
+    pub fn cancel(&mut self, job: JobId) -> Result<(), WorkError> {
+        let record = self.jobs.get_mut(&job).ok_or(WorkError::Unknown)?;
+        record.state = JobState::Cancelled;
+        if self.leases.remove(&job).is_some() {
+            self.leased = self.leased.saturating_sub(1);
+        }
+        Ok(())
+    }
+
+    pub fn state(&self, job: JobId) -> Option<JobState> {
+        self.jobs.get(&job).map(|job| job.state)
+    }
+
+    fn is_succeeded(&self, id: JobId) -> bool {
+        self.jobs
+            .get(&id)
+            .is_some_and(|job| job.state == JobState::Succeeded)
+    }
+
+    fn enqueue(&mut self, id: JobId, priority: u8) {
+        self.seq = self.seq.saturating_add(1);
+        self.queue.push(Ranked {
+            priority,
+            seq: self.seq,
+            id,
+        });
+    }
+
+    fn unblock(&mut self) {
+        let ready: Vec<JobId> = self
+            .jobs
+            .values()
+            .filter(|job| {
+                job.state == JobState::Blocked && job.deps.iter().all(|d| self.is_succeeded(*d))
+            })
+            .map(|job| job.id)
+            .collect();
+        for id in ready {
+            if let Some(job) = self.jobs.get_mut(&id) {
+                job.state = JobState::Ready;
+                let priority = job.priority;
+                self.enqueue(id, priority);
+            }
+        }
+    }
+
+    fn release_expired(&mut self, now_unix: u64) {
+        let expired: Vec<JobId> = self
+            .leases
+            .iter()
+            .filter(|(_, lease)| now_unix > lease.until_unix)
+            .map(|(id, _)| *id)
+            .collect();
+        for id in expired {
+            self.leases.remove(&id);
+            self.leased = self.leased.saturating_sub(1);
+            if let Some(job) = self.jobs.get_mut(&id) {
+                if job.state == JobState::Leased {
+                    job.state = JobState::Ready;
+                    let priority = job.priority;
+                    self.enqueue(id, priority);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn placement_without_destination_permit_fails_closed() {
+        let mut sched = Scheduler::new(2);
+        sched.register_worker(WorkerId::parse("worker-a").unwrap());
+        let id = sched.submit(1, BTreeSet::new(), 2);
+        let lease = sched.claim("worker-a", 7, 10, 5).unwrap();
+        assert_eq!(
+            sched.complete(id, lease.generation, "k1", b"ok".to_vec(), false),
+            Err(WorkError::DestinationDenied)
+        );
+        assert_eq!(sched.state(id), Some(JobState::Leased));
+    }
+
+    #[test]
+    fn dependencies_priority_retry_and_idempotency() {
+        let mut sched = Scheduler::new(4);
+        sched.register_worker(WorkerId::parse("worker-a").unwrap());
+        let first = sched.submit(1, BTreeSet::new(), 1);
+        let second = sched.submit(9, BTreeSet::from([first]), 2);
+        let lease = sched.claim("worker-a", 1, 1, 10).unwrap();
+        assert_eq!(lease.job, first);
+        assert_eq!(
+            sched.claim("worker-a", 1, 1, 10).unwrap_err(),
+            WorkError::Unknown
+        );
+        sched
+            .complete(first, 1, "same", b"one".to_vec(), true)
+            .unwrap();
+        assert_eq!(
+            sched
+                .complete(first, 1, "same", b"one".to_vec(), true)
+                .unwrap(),
+            b"one"
+        );
+        assert_eq!(
+            sched.complete(first, 1, "same", b"other".to_vec(), true),
+            Err(WorkError::IdempotencyConflict)
+        );
+        let next = sched.claim("worker-a", 2, 1, 10).unwrap();
+        assert_eq!(next.job, second);
+        assert_eq!(sched.fail(second, 1), Err(WorkError::StaleLease));
+        sched.fail(second, 2).unwrap();
+        let again = sched.claim("worker-a", 3, 1, 10).unwrap();
+        assert_eq!(again.job, second);
+        assert_eq!(sched.fail(second, 3), Err(WorkError::AttemptsExhausted));
+        assert_eq!(sched.state(second), Some(JobState::Failed));
+    }
+
+    #[test]
+    fn higher_priority_is_claimed_first_and_cancel_blocks_completion() {
+        let mut sched = Scheduler::new(2);
+        sched.register_worker(WorkerId::parse("worker-a").unwrap());
+        let low = sched.submit(1, BTreeSet::new(), 1);
+        let high = sched.submit(5, BTreeSet::new(), 1);
+        let lease = sched.claim("worker-a", 1, 1, 3).unwrap();
+        assert_eq!(lease.job, high);
+        sched.cancel(high).unwrap();
+        assert_eq!(
+            sched.complete(high, 1, "c", b"x".to_vec(), true),
+            Err(WorkError::Cancelled)
+        );
+        let _ = low;
+    }
+
+    #[test]
+    fn expired_lease_can_be_reclaimed_under_a_new_generation() {
+        let mut sched = Scheduler::new(1);
+        sched.register_worker(WorkerId::parse("worker-a").unwrap());
+        let id = sched.submit(1, BTreeSet::new(), 3);
+        let first = sched.claim("worker-a", 1, 10, 5).unwrap();
+        assert_eq!(first.job, id);
+        let second = sched.claim("worker-a", 2, 16, 5).unwrap();
+        assert_eq!(second.generation, 2);
+        assert_eq!(
+            sched.complete(id, 1, "late", b"no".to_vec(), true),
+            Err(WorkError::StaleLease)
+        );
+    }
+}

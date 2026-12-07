@@ -1,0 +1,22 @@
+[package]
+name = "mh-sdk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+mh-agent.workspace = true
+mh-anp.workspace = true
+mh-central.workspace = true
+mh-contracts.workspace = true
+mh-profile.workspace = true
+mh-relay.workspace = true
+mh-session.workspace = true
+mh-ssdb.workspace = true
+mh-workload.workspace = true
+mh-zero.workspace = true
+
+[lints]
+workspace = true

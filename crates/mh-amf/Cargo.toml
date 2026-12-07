@@ -1,0 +1,16 @@
+[package]
+name = "mh-amf"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+amf-contracts.workspace = true
+amf-core.workspace = true
+amf-guard.workspace = true
+amf-storage.workspace = true
+
+[lints]
+workspace = true

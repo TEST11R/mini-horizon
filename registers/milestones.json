@@ -1,0 +1,107 @@
+{
+  "checkpoint": "CP-001",
+  "qualified": false,
+  "production_approved": false,
+  "two_host_acceptance": false,
+  "platform_tested": "linux x86_64 only",
+  "milestones": [
+    {
+      "id": "M00",
+      "name": "Source acquisition and provenance",
+      "status": "implemented",
+      "qualified": false,
+      "notes": "Commits recorded from the GitHub API. AMF was cloned and its HEAD matched the recorded commit. Upstream test suites were not re-run."
+    },
+    {
+      "id": "M01",
+      "name": "Native interfaces and versioned contracts",
+      "status": "tested",
+      "qualified": false,
+      "notes": "Mini Horizon contracts plus linked AMF invocation and stream contracts. In-process tests only."
+    },
+    {
+      "id": "M02",
+      "name": "Hybrid ANP persistent sessions",
+      "status": "partial",
+      "qualified": false,
+      "notes": "Generation fencing, heartbeat priority and backoff are tested in process. Hybrid handshake and canonical ANP data plane are not wired. ANP_READY remains false at d1d754c1."
+    },
+    {
+      "id": "M03",
+      "name": "Multiplexed streams and relay pools",
+      "status": "partial",
+      "qualified": false,
+      "notes": "Stream quota, AMF StreamReceiver order and half-close, relay trust denial, and a two-socket laboratory TCP echo are tested. Not QUIC. Not multi-host."
+    },
+    {
+      "id": "M04",
+      "name": "AMF guard on the remote path",
+      "status": "tested",
+      "qualified": false,
+      "notes": "DurableGuard SSDB code path on MemoryKvStore. Replay, cross-tenant denial, revocation and catalogue-is-not-a-grant. Not a live SSDB engine."
+    },
+    {
+      "id": "M05",
+      "name": "MCP and agent lifecycle",
+      "status": "partial",
+      "qualified": false,
+      "notes": "Agent credentials, budgets and non-expansion are tested. MCP gateway stays in amf-core and is linked, not reimplemented. No remote MCP acceptance."
+    },
+    {
+      "id": "M06",
+      "name": "Distributed workload execution",
+      "status": "partial",
+      "qualified": false,
+      "notes": "Local scheduler: priority, dependencies, generation-fenced leases, idempotency, cancellation, destination permit. Not distributed and not ZERO."
+    },
+    {
+      "id": "M07",
+      "name": "SDK and optional daemon",
+      "status": "partial",
+      "qualified": false,
+      "notes": "laboratory() constructs an embedded runtime. production() is refused. horizon-peer is an explicit laboratory TCP fixture, not a sidecar IPC daemon."
+    },
+    {
+      "id": "M08",
+      "name": "Central registration and federation",
+      "status": "partial",
+      "qualified": false,
+      "notes": "Fresh policy fails closed when the link is down or stale. No network management service is deployed."
+    },
+    {
+      "id": "M09",
+      "name": "ZERO adapters",
+      "status": "not-implemented",
+      "qualified": false,
+      "notes": "UnqualifiedZero never grants execution. arcum-zero was not imported."
+    },
+    {
+      "id": "M10",
+      "name": "Live SSDB persistence",
+      "status": "not-implemented",
+      "qualified": false,
+      "notes": "open_ssdb fails closed without a connection file. Engine qualification was not run."
+    },
+    {
+      "id": "M11",
+      "name": "Arcum Terminal V4 integration",
+      "status": "not-implemented",
+      "qualified": false,
+      "notes": "No Terminal business logic and no Terminal source import. UNLICENSED tree was not copied."
+    },
+    {
+      "id": "M12",
+      "name": "Multi-host adversarial qualification",
+      "status": "not-implemented",
+      "qualified": false,
+      "notes": "Single-host process pair only. Does not satisfy the two-host acceptance gate."
+    },
+    {
+      "id": "M13",
+      "name": "Signed releases and installers",
+      "status": "not-implemented",
+      "qualified": false,
+      "notes": "No signed release, installer, upgrade or rollback."
+    }
+  ]
+}

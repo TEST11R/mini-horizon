@@ -1,0 +1,77 @@
+# Mini Horizon
+
+Native Rust composition runtime for application relays, sessions and
+destination authorization. Central Horizon is the optional control plane.
+Mini Horizon is the application-native engine.
+
+Checkpoint **CP-001** is a laboratory build. It is not production-approved
+and it does not satisfy the two-host acceptance gate.
+
+## What is real in CP-001
+
+- Versioned contracts and a profile gate that refuses to downgrade a
+  mandatory hybrid profile to laboratory cleartext.
+- Session generation fencing, heartbeat priority, backoff and quotas.
+- A relay registry that denies cross-application forwarding and untrusted
+  relay hops.
+- Agent credentials whose workflow tickets cannot add authority.
+- A local workload scheduler with generation-fenced leases, idempotency,
+  cancellation and an explicit destination permit.
+- Central policy that fails closed when the link is down or the record is stale.
+- An adapter over canonical AMF (`amf-contracts`, `amf-guard`, `amf-storage`,
+  `amf-core`) at `a71d5aa57d01c752aba6074050e9cb1c13415643`.
+  `DurableGuard` is called. It is not reimplemented.
+- `horizon-peer`, an explicitly permitted cleartext laboratory process.
+  Two processes on one host can echo `ping` and then deny the replay.
+
+## What is not claimed
+
+- Hybrid TLS (`X25519MLKEM768`), ML-DSA, or any new cryptographic primitive.
+- Canonical ANP. The inspected revision `d1d754c1` still has `ANP_READY` false.
+- QUIC, IPv6 qualification, Windows, or macOS.
+- A live SSDB engine, ZERO isolation, MCP remote acceptance, or Terminal V4.
+- Multi-host operation, signed releases, or installers.
+
+`Runtime::production()` returns an error on purpose.
+
+## Build
+
+Rust 1.88 or newer. This checkpoint was compiled with rustc 1.99 on Linux x86_64.
+
+```sh
+sh scripts/verify.sh
+```
+
+That script runs formatting, Clippy, and the workspace tests on the machine
+that invokes it. It does not use GitHub Actions.
+
+Laboratory peer, not a production listener:
+
+```sh
+cargo run -p horizon-peer -- laboratory-serve 127.0.0.1:0
+cargo run -p horizon-peer -- laboratory-call 127.0.0.1:PORT
+```
+
+The fixture grant is public test data. It has no authority outside that process.
+
+## Layout
+
+| Path | Role |
+| --- | --- |
+| `crates/mh-contracts` | Names, modes, effect classes |
+| `crates/mh-profile` | Profile negotiation, no handshake |
+| `crates/mh-session` | Generation, backoff, quotas |
+| `crates/mh-relay` | Enrollment and trust policy |
+| `crates/mh-agent` | Agent lifecycle |
+| `crates/mh-workload` | Local placement and leases |
+| `crates/mh-central` | Fresh-policy control records |
+| `crates/mh-amf` | AMF adapter |
+| `crates/mh-anp` | ANP non-wiring record |
+| `crates/mh-zero` | ZERO non-permit |
+| `crates/mh-ssdb` | Engine non-claim |
+| `crates/mh-sdk` | Composition root |
+| `crates/mh-link` | Laboratory TCP fixture |
+| `crates/horizon-peer` | Laboratory process |
+| `crates/horizon-central` | Status process |
+
+See `SOURCE-PROVENANCE.md` and `checkpoints/LATEST.md`.

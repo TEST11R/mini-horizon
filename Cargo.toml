@@ -1,0 +1,55 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/mh-contracts",
+    "crates/mh-profile",
+    "crates/mh-session",
+    "crates/mh-relay",
+    "crates/mh-agent",
+    "crates/mh-workload",
+    "crates/mh-central",
+    "crates/mh-anp",
+    "crates/mh-zero",
+    "crates/mh-ssdb",
+    "crates/mh-amf",
+    "crates/mh-sdk",
+    "crates/mh-link",
+    "crates/horizon-peer",
+    "crates/horizon-central",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+rust-version = "1.88"
+
+[workspace.dependencies]
+mh-contracts = { path = "crates/mh-contracts" }
+mh-profile = { path = "crates/mh-profile" }
+mh-session = { path = "crates/mh-session" }
+mh-relay = { path = "crates/mh-relay" }
+mh-agent = { path = "crates/mh-agent" }
+mh-workload = { path = "crates/mh-workload" }
+mh-central = { path = "crates/mh-central" }
+mh-anp = { path = "crates/mh-anp" }
+mh-zero = { path = "crates/mh-zero" }
+mh-ssdb = { path = "crates/mh-ssdb" }
+mh-amf = { path = "crates/mh-amf" }
+mh-sdk = { path = "crates/mh-sdk" }
+mh-link = { path = "crates/mh-link" }
+amf-contracts = { git = "https://github.com/TEST11R/arcum-amf", rev = "a71d5aa57d01c752aba6074050e9cb1c13415643" }
+amf-guard = { git = "https://github.com/TEST11R/arcum-amf", rev = "a71d5aa57d01c752aba6074050e9cb1c13415643" }
+amf-storage = { git = "https://github.com/TEST11R/arcum-amf", rev = "a71d5aa57d01c752aba6074050e9cb1c13415643" }
+amf-core = { git = "https://github.com/TEST11R/arcum-amf", rev = "a71d5aa57d01c752aba6074050e9cb1c13415643" }
+tokio = { version = "1", default-features = false, features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+all = "deny"
