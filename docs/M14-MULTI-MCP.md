@@ -37,3 +37,7 @@ The discovery boundary checks principal and logical-session expiry again immedia
 ## CP-005 reconciliation
 
 The embedded SDK's mutex-protected directory is the integration candidate for current-principal and canonical AMF dispatch composition. The upstream mh-mcp manager is retained as a separate in-process fixture with its historical evidence; it must not be exposed as a second execution authority. Remote bind and production gates stay closed. Consolidated local test MH-P02 is pending.
+
+## Local stdio discovery candidate
+
+`mh-sdk::mcp_local` consumes a trusted, already opened local byte stream bound to one outbound endpoint reference and credential/session revision. It performs bounded modern AMF server/discover and tools/list exchanges with exact response IDs and a total deadline, refuses incomplete/paginated catalogues, conservatively classifies discovered tools as potentially effectful, and stages descriptors through canonical AMF validation only after rechecking lifecycle. No URL resolver, process launcher, remote bind, tool execution or approval is introduced. Tests MH-P03 are pending.

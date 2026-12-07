@@ -600,6 +600,7 @@ dependencies = [
  "mh-workload",
  "mh-zero",
  "serde_json",
+ "tokio",
 ]
 
 [[package]]

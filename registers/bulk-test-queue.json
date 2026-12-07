@@ -163,6 +163,22 @@
       "source_base": "ed07cfa55470168a13705bed9bddb44efa0bebb2",
       "upstream_main": "d24e53538a5aca6fb10375097292f36e26a82890",
       "environment": "isolated Linux with pinned ANP and AMF source closure"
+    },
+    {
+      "id": "MH-P03",
+      "work": "Bounded local stdio MCP discovery, canonical descriptor admission, exact endpoint binding, timeout and discovery-is-not-consent",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-sdk",
+        "mcp_local::tests"
+      ],
+      "status": "pending",
+      "source_base": "63e90fa7430b25475fda038855efabc38fb49e90",
+      "environment": "isolated Linux with pinned AMF and Tokio",
+      "requires_external_acceptance": "Real independently provisioned stdio process and remote TLS remain separate gates"
     }
   ],
   "source_revision": "26b535917fa22733aa8db98d07b29d19a64f99f8",
