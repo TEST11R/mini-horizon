@@ -19,3 +19,9 @@ See M14 in the milestone register. Production approval and two-host acceptance r
 ## M14-B: AMF descriptor and protocol composition candidate
 
 The SDK now references the pinned canonical AMF core crate directly. `ConnectorCatalogue::stage` validates descriptors and stages canonical descriptor digests; `prepare` constructs a stateless protocol view for approved tools only. `PreparedCall` is an inert private object bound to its originating connector, session and revision; `recheck` refuses a different session, expired/revoked session or stale catalogue. The returned protocol call is not permission to execute: trusted application policy, authentication, destination Guard, nonce and effect approval still must be enforced independently. This does not implement a remote inbound listener, outbound connection establishment, subscriptions, cancellation, or persistence. Four gateway regressions are written and unrun for the reviewed revision. Prior M14-A tests passed 8/8; reduced SDK unit composition logged 37/37. Full workspace verification is open.
+
+## Connector lifecycle and catalogue limits
+
+The local directory exposes the current status of an exact connector record to its trusted embedding. Status separates revocation, disablement and credential expiry and reports the count of unexpired logical sessions and any active reconnect delay. The embedding must authorize disclosure. Logical sessions describe directory state. Network health requires transport evidence.
+
+Catalogue staging applies the existing 256-tool cap before canonical AMF validation and descriptor hashing. A rejected discovery leaves the previously accepted revision and its approvals intact. The bulk test queue tracks both regressions.

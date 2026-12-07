@@ -12,7 +12,9 @@ use amf_core::mcp_gateway::{
 use mh_contracts::BoundedName;
 use serde_json::Value;
 
-use crate::mcp_connectors::{ConnectorDirectory, ConnectorKey, Error, Session, ToolOffer};
+use crate::mcp_connectors::{
+    ConnectorDirectory, ConnectorKey, Error, Session, ToolOffer, MAX_TOOLS,
+};
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum GatewayError {
@@ -95,6 +97,9 @@ impl ConnectorCatalogue {
         descriptors: Vec<McpToolDescriptor>,
     ) -> Result<Self, GatewayError> {
         directory.check_session(key, session, now)?;
+        if descriptors.len() > MAX_TOOLS {
+            return Err(Error::Capacity.into());
+        }
         McpGateway::new(server_info(), descriptors.iter().cloned())?;
         let descriptors = descriptors
             .into_iter()
@@ -380,6 +385,39 @@ mod tests {
         assert_eq!(
             c.recheck(&d, &session, 5, &call),
             Err(GatewayError::Lifecycle(Error::Stale))
+        );
+    }
+
+    #[test]
+    fn oversized_discovery_preserves_the_approved_catalogue() {
+        let mut directory = ConnectorDirectory::new(8).unwrap();
+        let (key, session) = add(&mut directory, "a");
+        let catalogue = ConnectorCatalogue::stage(
+            &mut directory,
+            &key,
+            &session,
+            3,
+            1,
+            vec![descriptor("inspect")],
+        )
+        .unwrap();
+        approve(&mut directory, &key, &session, &catalogue, "inspect");
+
+        let result = ConnectorCatalogue::stage(
+            &mut directory,
+            &key,
+            &session,
+            4,
+            2,
+            vec![descriptor("duplicate"); MAX_TOOLS + 1],
+        );
+        assert!(matches!(
+            result,
+            Err(GatewayError::Lifecycle(Error::Capacity))
+        ));
+        assert_eq!(
+            list(&catalogue, &directory, &session)["result"]["tools"][0]["name"],
+            "inspect"
         );
     }
 

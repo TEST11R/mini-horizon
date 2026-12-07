@@ -63,6 +63,36 @@
       "work": "Guarded dispatch with independently authenticated principal and revocation during effect; verify result withheld, no retry",
       "status": "blocked",
       "requires": "Full AMF dependency closure, real Auth adapter and separate destination authority, new integration fixture. M14-D has not qualified this path."
+    },
+    {
+      "id": "MH-E01",
+      "work": "Reject oversized discovered catalogues before AMF parsing and preserve the existing approved revision",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-sdk",
+        "oversized_discovery_preserves_the_approved_catalogue"
+      ],
+      "source_base": "d0abf87a755c5c9434bd45538ccdace05d195d1d",
+      "status": "pending",
+      "environment": "isolated Linux sandbox or authorized Server Lab"
+    },
+    {
+      "id": "MH-E02",
+      "work": "Exact connector status, independent tenant identity, expired sessions, backoff and revocation precedence",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-sdk",
+        "status_reports_only_current_local_lifecycle"
+      ],
+      "status": "pending",
+      "environment": "isolated Linux sandbox or authorized Server Lab",
+      "source_base": "d0abf87a755c5c9434bd45538ccdace05d195d1d"
     }
   ],
   "source_revision": "26b535917fa22733aa8db98d07b29d19a64f99f8",
@@ -84,6 +114,20 @@
       "exit": 124,
       "result": "Timed out after reaching compilation of probe; no new test result.",
       "log": "/data/arcum-lab/mh-m14.peYaXn/bulk-c/gateway-test.log"
+    },
+    {
+      "ids": [
+        "MH-E01"
+      ],
+      "command": [
+        "cargo",
+        "check",
+        "--locked",
+        "--workspace"
+      ],
+      "scope": "Local Linux sandbox, pre-test compilation with Rust 1.89.0",
+      "exit": 101,
+      "result": "Cargo could not authenticate to fetch https://github.com/TEST11R/arcum-amf at a71d5aa57d01c752aba6074050e9cb1c13415643. Compilation did not start. Regression test remains pending."
     }
   ],
   "local_environment": {

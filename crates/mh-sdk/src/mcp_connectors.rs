@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use mh_contracts::BoundedName;
 
-const MAX_TOOLS: usize = 256;
+pub(crate) const MAX_TOOLS: usize = 256;
 const MAX_CONNECTORS: usize = 4096;
 const MAX_SESSIONS: usize = 256;
 
@@ -55,6 +55,19 @@ pub enum Error {
     Stale,
     NotApproved,
     Backoff,
+}
+
+/// Local lifecycle state for trusted management adapters. It carries no
+/// assertion of network connectivity or execution authority.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ConnectorStatus {
+    Revoked,
+    Disabled,
+    CredentialExpired,
+    Enabled {
+        active_sessions: usize,
+        retry_at: Option<u64>,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -188,6 +201,29 @@ impl ConnectorDirectory {
 
     pub fn direction(&self, key: &ConnectorKey) -> Result<&Direction, Error> {
         Ok(&self.entries.get(key).ok_or(Error::Unknown)?.direction)
+    }
+
+    /// Read the exact registry record after the embedding authorizes access.
+    /// Expired logical sessions do not count even before the next cleanup.
+    pub fn status(&self, key: &ConnectorKey, now: u64) -> Result<ConnectorStatus, Error> {
+        let entry = self.entries.get(key).ok_or(Error::Unknown)?;
+        if entry.revoked {
+            return Ok(ConnectorStatus::Revoked);
+        }
+        if !entry.enabled {
+            return Ok(ConnectorStatus::Disabled);
+        }
+        if now >= entry.credential_expiry {
+            return Ok(ConnectorStatus::CredentialExpired);
+        }
+        Ok(ConnectorStatus::Enabled {
+            active_sessions: entry
+                .sessions
+                .values()
+                .filter(|&&expires| expires > now)
+                .count(),
+            retry_at: (entry.retry_at > now).then_some(entry.retry_at),
+        })
     }
 
     pub fn set_enabled(&mut self, key: &ConnectorKey, enabled: bool) -> Result<(), Error> {
@@ -511,6 +547,48 @@ mod tests {
             name: BoundedName::parse("inspect").unwrap(),
             descriptor_digest: [byte; 32],
         }
+    }
+
+    #[test]
+    fn status_reports_only_current_local_lifecycle() {
+        let mut directory = directory();
+        let connector = key("terminal", "ship", "a");
+        let other = key("terminal", "other", "a");
+        add(&mut directory, &connector, outbound("endpoint-a"));
+        let session = open(&mut directory, &connector);
+        let retry_at = directory.transport_failed(&connector, &session, 3).unwrap();
+        assert_eq!(directory.status(&other, 3), Err(Error::Unknown));
+        assert_eq!(
+            directory.status(&connector, 3),
+            Ok(ConnectorStatus::Enabled {
+                active_sessions: 0,
+                retry_at: Some(retry_at),
+            })
+        );
+        directory.open_session(&connector, 1, 50, retry_at).unwrap();
+        for (time, active_sessions) in [(retry_at, 1), (50, 0)] {
+            assert_eq!(
+                directory.status(&connector, time),
+                Ok(ConnectorStatus::Enabled {
+                    active_sessions,
+                    retry_at: None,
+                })
+            );
+        }
+        assert_eq!(
+            directory.status(&connector, 100),
+            Ok(ConnectorStatus::CredentialExpired)
+        );
+        directory.set_enabled(&connector, false).unwrap();
+        assert_eq!(
+            directory.status(&connector, 101),
+            Ok(ConnectorStatus::Disabled)
+        );
+        directory.revoke(&connector).unwrap();
+        assert_eq!(
+            directory.status(&connector, 101),
+            Ok(ConnectorStatus::Revoked)
+        );
     }
 
     #[test]
