@@ -6,6 +6,7 @@
 //! hybrid transport, ZERO executor, or live SSDB engine.
 
 pub mod mcp_connectors;
+pub mod mcp_dispatch;
 pub mod mcp_gateway;
 
 use mcp_connectors::ConnectorDirectory;

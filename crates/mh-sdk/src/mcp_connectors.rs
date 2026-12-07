@@ -289,6 +289,21 @@ impl ConnectorDirectory {
         Ok(())
     }
 
+    /// Match an already verified credential revision to the exact session.
+    /// This does not authenticate any credential itself.
+    pub(crate) fn check_authenticated_session(
+        &self,
+        key: &ConnectorKey,
+        session: &Session,
+        credential_version: u64,
+        now: u64,
+    ) -> Result<(), Error> {
+        if session.credential_version != credential_version {
+            return Err(Error::Stale);
+        }
+        self.check_session(key, session, now)
+    }
+
     pub fn disconnect(&mut self, key: &ConnectorKey, session: &Session) -> Result<(), Error> {
         if key != &session.key || !Arc::ptr_eq(&self.instance, &session.instance) {
             return Err(Error::Unknown);

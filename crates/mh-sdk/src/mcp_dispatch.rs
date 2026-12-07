@@ -1,0 +1,198 @@
+//! Local composition boundary for canonical AMF guarded dispatch.
+//! A trusted embedding must reauthenticate on each call to the provider.
+//! The directory and catalogue are lifecycle state, never execution grants.
+use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use amf_core::mcp_dispatch_executor::GuardedMcpHttpExecutor;
+use amf_core::mcp_http_server::{McpHttpCancellation, McpHttpPrincipal, McpHttpToolExecutor};
+use serde_json::Value;
+
+use crate::mcp_connectors::{ConnectorDirectory, ConnectorKey, Direction, Session};
+use crate::mcp_gateway::{ConnectorCatalogue, PreparedCall};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DispatchBoundaryError {
+    AuthorityUnavailable,
+    IdentityMismatch,
+    LifecycleDenied,
+    CancelledBeforeDispatch,
+    /// The guarded executor was entered. No automatic replay is permitted.
+    OutcomeUnconfirmed,
+}
+
+/// Trusted authentication adapter supplies a fresh canonical AMF principal
+/// and the associated connector credential revision. This is not a bearer
+/// parser, and must never be implemented using caller-controlled JSON fields.
+pub trait CurrentPrincipal {
+    fn current(&mut self) -> Result<(McpHttpPrincipal, u64), DispatchBoundaryError>;
+}
+
+fn unix_now() -> Result<u64, DispatchBoundaryError> {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .map_err(|_| DispatchBoundaryError::AuthorityUnavailable)
+}
+
+fn check_identity(
+    directory: &ConnectorDirectory,
+    key: &ConnectorKey,
+    session: &Session,
+    principal: &McpHttpPrincipal,
+    version: u64,
+    now: u64,
+) -> Result<(), DispatchBoundaryError> {
+    let principal_key = ConnectorKey::parse(
+        &principal.app_router_id,
+        &principal.tenant_id,
+        &principal.caller_id,
+    )
+    .map_err(|_| DispatchBoundaryError::IdentityMismatch)?;
+    if &principal_key != key
+        || principal.issued_at_unix > now
+        || now >= principal.expires_at_unix
+        || !principal.scopes.contains("mcp:tools:call")
+    {
+        return Err(DispatchBoundaryError::IdentityMismatch);
+    }
+    directory
+        .check_authenticated_session(key, session, version, now)
+        .map_err(|_| DispatchBoundaryError::LifecycleDenied)?;
+    if !matches!(directory.direction(key), Ok(Direction::Inbound)) {
+        return Err(DispatchBoundaryError::LifecycleDenied);
+    }
+    Ok(())
+}
+
+/// Local guarded dispatch composition. Only the canonical guarded executor
+/// type is accepted; an arbitrary callback cannot substitute for AMF Guard.
+/// Authentication is repeated before execution and before result disclosure.
+/// Native destination authorization remains responsible for the actual effect.
+/// No transport, credential issuance or automatic retry is implemented here.
+#[allow(clippy::too_many_arguments)]
+pub fn dispatch_guarded<P, A, B, W, G, H>(
+    directory: &Mutex<ConnectorDirectory>,
+    catalogue: &ConnectorCatalogue,
+    key: &ConnectorKey,
+    session: &Session,
+    prepared: &PreparedCall,
+    authentication: &mut impl CurrentPrincipal,
+    executor: &GuardedMcpHttpExecutor<P, A, B, W, G, H>,
+    cancellation: &McpHttpCancellation,
+) -> Result<Value, DispatchBoundaryError>
+where
+    GuardedMcpHttpExecutor<P, A, B, W, G, H>: McpHttpToolExecutor,
+{
+    if cancellation.is_cancelled() {
+        return Err(DispatchBoundaryError::CancelledBeforeDispatch);
+    }
+    let (principal, version) = authentication.current()?;
+    let call = {
+        let directory = directory
+            .lock()
+            .map_err(|_| DispatchBoundaryError::AuthorityUnavailable)?;
+        let now = unix_now()?;
+        check_identity(&directory, key, session, &principal, version, now)?;
+        catalogue
+            .recheck(&directory, session, now, prepared)
+            .map_err(|_| DispatchBoundaryError::LifecycleDenied)?
+    };
+    if cancellation.is_cancelled() {
+        return Err(DispatchBoundaryError::CancelledBeforeDispatch);
+    }
+    let result = executor
+        .execute(&principal, call, cancellation)
+        .map_err(|_| DispatchBoundaryError::OutcomeUnconfirmed)?;
+    // Do not hold the lifecycle mutex across dispatch. A concurrent revocation
+    // may invalidate disclosure, but is not proof that an effect was undone.
+    let (current, current_version) = authentication
+        .current()
+        .map_err(|_| DispatchBoundaryError::OutcomeUnconfirmed)?;
+    if cancellation.is_cancelled() || current != principal || current_version != version {
+        return Err(DispatchBoundaryError::OutcomeUnconfirmed);
+    }
+    let directory = directory
+        .lock()
+        .map_err(|_| DispatchBoundaryError::OutcomeUnconfirmed)?;
+    let now = unix_now().map_err(|_| DispatchBoundaryError::OutcomeUnconfirmed)?;
+    check_identity(&directory, key, session, &current, current_version, now)
+        .map_err(|_| DispatchBoundaryError::OutcomeUnconfirmed)?;
+    catalogue
+        .recheck(&directory, session, now, prepared)
+        .map_err(|_| DispatchBoundaryError::OutcomeUnconfirmed)?;
+    Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use amf_core::mcp_http_server::McpPrincipalKind;
+    use mh_contracts::BoundedName;
+
+    fn principal() -> McpHttpPrincipal {
+        McpHttpPrincipal {
+            subject: "user".into(),
+            tenant_id: "tenant".into(),
+            app_router_id: "app".into(),
+            caller_id: "client".into(),
+            issuer: "auth".into(),
+            audience: "mcp".into(),
+            token_id: "fixture".into(),
+            issued_at_unix: 1,
+            expires_at_unix: 10,
+            principal_kind: McpPrincipalKind::Human,
+            scopes: ["mcp:tools:call".into()].into_iter().collect(),
+            delegation_chain: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn authenticated_connector_identity_and_version_are_exact() {
+        let mut d = ConnectorDirectory::new(8).unwrap();
+        let k = ConnectorKey::parse("app", "tenant", "client").unwrap();
+        d.register(k.clone(), Direction::Inbound, 1, 20, 1, 1)
+            .unwrap();
+        let s = d.open_session(&k, 1, 15, 2).unwrap();
+        let p = principal();
+        assert_eq!(check_identity(&d, &k, &s, &p, 1, 3), Ok(()));
+        for field in ["tenant", "app", "caller"] {
+            let mut other = p.clone();
+            match field {
+                "tenant" => other.tenant_id = "other".into(),
+                "app" => other.app_router_id = "other".into(),
+                _ => other.caller_id = "other".into(),
+            }
+            assert_eq!(
+                check_identity(&d, &k, &s, &other, 1, 3),
+                Err(DispatchBoundaryError::IdentityMismatch)
+            );
+        }
+        assert_eq!(
+            check_identity(&d, &k, &s, &p, 2, 3),
+            Err(DispatchBoundaryError::LifecycleDenied)
+        );
+        assert_eq!(
+            check_identity(&d, &k, &s, &p, 1, 10),
+            Err(DispatchBoundaryError::IdentityMismatch)
+        );
+        let mut no_scope = p.clone();
+        no_scope.scopes.clear();
+        assert!(check_identity(&d, &k, &s, &no_scope, 1, 3).is_err());
+        d.revoke(&k).unwrap();
+        assert!(check_identity(&d, &k, &s, &p, 1, 3).is_err());
+    }
+
+    #[test]
+    fn outbound_record_cannot_act_as_an_inbound_client() {
+        let mut d = ConnectorDirectory::new(8).unwrap();
+        let k = ConnectorKey::parse("app", "tenant", "client").unwrap();
+        d.register(
+            k.clone(),
+            Direction::Outbound { endpoint_ref: BoundedName::parse("fixture").unwrap() },
+            1, 20, 1, 1,
+        ).unwrap();
+        let s = d.open_session(&k, 1, 15, 2).unwrap();
+        assert_eq!(check_identity(&d, &k, &s, &principal(), 1, 3), Err(DispatchBoundaryError::LifecycleDenied));
+    }
+}
