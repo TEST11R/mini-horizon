@@ -1,5 +1,27 @@
 # Changelog
 
+## CP-002 — 2026-12-07
+
+Laboratory increment on CP-001. Not production-approved. Two-host acceptance
+remains unsatisfied.
+
+### Added
+
+- Logical stream multiplexer on the laboratory TCP connection, with credit,
+  half-close and reset. A reflector echoes bytes. It does not execute them.
+- Relay selection that fails over inside one application and will not select
+  another application's offer.
+- Loopback-only Central Horizon inspection HTTP. Dropping the policy link
+  fails closed. A non-loopback bind is refused. The API is not authenticated.
+- Reconnect delay schedule and a workload placement budget.
+- ANP inspection record: upstream QUIC adapter exists, `ANP_READY` is false,
+  and this workspace does not link `anp-core` because it requires aws-lc.
+
+### Not included
+
+- Hybrid handshake, QUIC, live SSDB, ZERO, Terminal V4, multi-host acceptance,
+  signed releases.
+
 ## CP-001 — 2026-12-07
 
 Laboratory composition runtime. Not production-approved.

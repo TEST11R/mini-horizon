@@ -7,11 +7,14 @@ issue containing a working bypass of Guard, relay trust, or session fencing.
 
 ## Current security state
 
-CP-001 is a laboratory checkpoint.
+CP-002 is a laboratory checkpoint.
 
 - No production cryptography is implemented in this repository.
 - The laboratory peer is cleartext. `LaboratoryPermit` is the only gate, and
   it is an API token in the type system, not a credential.
+- The inspection API refuses a non-loopback bind and still accepts any local
+  caller. It is not an authenticated control plane.
+- Stream reflection copies bytes. It is not execution and it is not a grant.
 - AMF Guard is the authorization implementation. This repository vendors none
   of its source.
 - `Runtime::production()` fails closed.

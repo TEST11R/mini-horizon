@@ -4,25 +4,34 @@ Native Rust composition runtime for application relays, sessions and
 destination authorization. Central Horizon is the optional control plane.
 Mini Horizon is the application-native engine.
 
-Checkpoint **CP-001** is a laboratory build. It is not production-approved
+Checkpoint **CP-002** is a laboratory build. It is not production-approved
 and it does not satisfy the two-host acceptance gate.
 
-## What is real in CP-001
+## What is real in CP-002
 
 - Versioned contracts and a profile gate that refuses to downgrade a
   mandatory hybrid profile to laboratory cleartext.
-- Session generation fencing, heartbeat priority, backoff and quotas.
+- Session generation fencing, heartbeat priority, backoff, reconnect
+  scheduling and quotas.
 - A relay registry that denies cross-application forwarding and untrusted
-  relay hops.
+  relay hops, and fails over only inside one application.
 - Agent credentials whose workflow tickets cannot add authority.
 - A local workload scheduler with generation-fenced leases, idempotency,
-  cancellation and an explicit destination permit.
+  cancellation, a placement budget, and an explicit destination permit.
 - Central policy that fails closed when the link is down or the record is stale.
+  `horizon-central serve` exposes that behavior on a loopback socket only.
+  The inspection API is not authenticated.
 - An adapter over canonical AMF (`amf-contracts`, `amf-guard`, `amf-storage`,
   `amf-core`) at `a71d5aa57d01c752aba6074050e9cb1c13415643`.
   `DurableGuard` is called. It is not reimplemented.
 - `horizon-peer`, an explicitly permitted cleartext laboratory process.
   Two processes on one host can echo `ping` and then deny the replay.
+  One connection can carry two independent logical streams. The stream
+  reflector does not execute a workload.
+- An ANP inspection record. Canonical ANP is not linked. `ANP_READY` at
+  `d1d754c1` is false. Upstream `anp-transport-quic` exists and needs aws-lc.
+
+## What is not claimed
 
 ## What is not claimed
 
@@ -50,7 +59,11 @@ Laboratory peer, not a production listener:
 ```sh
 cargo run -p horizon-peer -- laboratory-serve 127.0.0.1:0
 cargo run -p horizon-peer -- laboratory-call 127.0.0.1:PORT
+cargo run -p horizon-central -- serve 127.0.0.1:9478
 ```
+
+`horizon-central serve` is a laboratory inspection API. It refuses any bind
+that is not loopback. It does not authenticate callers.
 
 The fixture grant is public test data. It has no authority outside that process.
 
@@ -66,12 +79,12 @@ The fixture grant is public test data. It has no authority outside that process.
 | `crates/mh-workload` | Local placement and leases |
 | `crates/mh-central` | Fresh-policy control records |
 | `crates/mh-amf` | AMF adapter |
-| `crates/mh-anp` | ANP non-wiring record |
+| `crates/mh-anp` | ANP inspection record, not a link |
 | `crates/mh-zero` | ZERO non-permit |
 | `crates/mh-ssdb` | Engine non-claim |
 | `crates/mh-sdk` | Composition root |
-| `crates/mh-link` | Laboratory TCP fixture |
+| `crates/mh-link` | Laboratory TCP fixture and logical streams |
 | `crates/horizon-peer` | Laboratory process |
-| `crates/horizon-central` | Status process |
+| `crates/horizon-central` | Status and loopback inspection process |
 
 See `SOURCE-PROVENANCE.md` and `checkpoints/LATEST.md`.

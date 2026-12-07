@@ -1,5 +1,5 @@
 {
-  "checkpoint": "CP-001",
+  "checkpoint": "CP-002",
   "section": 17,
   "name": "two-host end-to-end acceptance",
   "satisfied": false,
@@ -17,7 +17,11 @@
     "workload lease generation, idempotency conflict, cancellation and destination denial",
     "central policy is not reused when the link is down",
     "two processes on one host: laboratory echo then replay code 9",
-    "hybrid_required hello is rejected on the laboratory socket"
+    "hybrid_required hello is rejected on the laboratory socket",
+    "two logical streams on one laboratory TCP connection stay independent",
+    "relay selection fails over inside one application and does not pick another application",
+    "loopback inspection API returns fresh policy, then fails closed when the link is dropped",
+    "a non-loopback inspection bind is refused"
   ],
   "not_demonstrated": [
     "QUIC",

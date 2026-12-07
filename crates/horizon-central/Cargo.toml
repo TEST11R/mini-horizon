@@ -7,8 +7,10 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+mh-central.workspace = true
 mh-contracts.workspace = true
 mh-sdk.workspace = true
+tokio.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true

@@ -1,7 +1,8 @@
 # Threat model
 
-CP-001 scope is the composition runtime and the laboratory fixture. It is not
-a threat-model sign-off for a production network.
+CP-002 scope is the composition runtime, the laboratory fixture, and a
+loopback inspection API. It is not a threat-model sign-off for a production
+network.
 
 ## Assets
 
@@ -16,6 +17,9 @@ a threat-model sign-off for a production network.
 
 - Network attackers against the laboratory socket. It is cleartext and bound
   only under an explicit permit. Do not expose it.
+- Callers who can already open `127.0.0.1` on the inspection port. That API
+  is not authenticated. Do not bind it on a shared host as if it were an
+  admin plane.
 - Side-channel resistance of a handshake that does not exist here.
 - ZERO syscall mediation.
 - SSDB crash recovery.

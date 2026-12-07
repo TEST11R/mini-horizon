@@ -5,6 +5,10 @@
 //! Loss of the control plane does not widen authority. Operations that need
 //! fresh policy fail closed instead of reusing a cached decision.
 
+mod http;
+
+pub use http::{listen, listen_on, InspectError};
+
 use std::collections::BTreeMap;
 
 use mh_contracts::BoundedName;
@@ -45,6 +49,14 @@ pub struct ControlPlane {
 }
 
 impl ControlPlane {
+    pub const fn link_is_up(&self) -> bool {
+        self.link_up
+    }
+
+    pub fn applications(&self) -> impl Iterator<Item = &AppRegistration> {
+        self.apps.values()
+    }
+
     pub const fn set_link(&mut self, up: bool) {
         self.link_up = up;
     }

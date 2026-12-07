@@ -1,0 +1,226 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.07s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running unittests src/main.rs (target/debug/deps/horizon_central-e6ee00c9d40fb310)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/register.rs (target/debug/deps/register-4caf12af9771041a)
+
+running 1 test
+test checkpoint_register_does_not_claim_qualification ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/main.rs (target/debug/deps/horizon_peer-c2cc6200119785d7)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/processes.rs (target/debug/deps/processes-040fee73e388aaf5)
+
+running 1 test
+test two_processes_on_one_host_echo_then_replay ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
+     Running unittests src/lib.rs (target/debug/deps/mh_agent-470c138bc243d78c)
+
+running 2 tests
+test tests::rotated_credentials_and_deadlines_fail_closed ... ok
+test tests::workflow_ticket_cannot_widen_authority ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/mh_amf-6eb40c79e9094b35)
+
+running 3 tests
+test tests::catalogue_publication_is_not_permission ... ok
+test tests::memory_guard_enforces_replay_tenant_and_revocation ... ok
+test tests::ssdb_constructor_fails_closed_without_a_connection_file ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/mh_anp-d2136edbac859c72)
+
+running 1 test
+test tests::canonical_anp_is_not_marked_ready_or_linked ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/mh_central-fdeeb97e1ac24f26)
+
+running 4 tests
+test http::tests::public_bind_is_refused ... ok
+test tests::central_loss_does_not_reuse_cached_policy ... ok
+test tests::expired_policy_fails_closed_while_link_is_up ... ok
+test http::tests::loopback_policy_fails_closed_when_the_link_drops ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/mh_contracts-b73c910ebd3ba274)
+
+running 1 test
+test tests::names_are_bounded ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/mh_link-d281aceec5d5b551)
+
+running 10 tests
+test mux::tests::credit_quota_and_reset_fail_closed ... ok
+test codec::tests::invoke_frame_roundtrips ... ok
+test mux::tests::two_streams_stay_independent_until_half_close ... ok
+test peer::tests::guarded_streams_enforce_order_half_close_and_quota ... ok
+test peer::tests::reconnect_generation_fences_old_calls ... ok
+test peer::tests::session_revocation_blocks_a_fresh_grant ... ok
+test peer::tests::oversize_does_not_consume_the_nonce ... ok
+test tcp::tests::one_connection_carries_two_independent_streams ... ok
+test tcp::tests::a_later_generation_works_after_the_socket_closes ... ok
+test tcp::tests::two_sockets_echo_then_replay_and_reject_hybrid ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+
+     Running unittests src/lib.rs (target/debug/deps/mh_profile-73c6c2fe93ae26d9)
+
+running 3 tests
+test tests::laboratory_requires_an_explicit_permit ... ok
+test tests::naming_hybrid_does_not_fabricate_a_handshake ... ok
+test tests::production_rejects_classical_and_laboratory_downgrade ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/mh_relay-e8ce24438ac2d96a)
+
+running 3 tests
+test tests::selection_fails_over_inside_one_application ... ok
+test tests::cross_application_and_untrusted_hops_are_denied ... ok
+test tests::stale_or_unknown_enrollment_fails_closed ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/mh_sdk-bec548cf00f52a50)
+
+running 2 tests
+test tests::production_constructor_is_refused ... ok
+test tests::embedded_runtime_does_not_gain_zero_authority ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/mh_session-e9d03b39f553e2ed)
+
+running 6 tests
+test tests::backoff_is_capped_and_jitter_changes_delay ... ok
+test tests::heartbeats_leave_the_queue_before_data ... ok
+test tests::pool_and_stream_quotas_fail_closed ... ok
+test tests::reconnect_delay_grows_until_the_cap_then_resets ... ok
+test tests::stale_generation_is_rejected_after_reconnect ... ok
+test tests::stale_heartbeat_blocks_work ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/mh_ssdb-27e318fff8aa3a94)
+
+running 1 test
+test tests::engine_is_not_claimed_qualified ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/mh_workload-ce6ce929c63ba06a)
+
+running 5 tests
+test tests::expired_lease_can_be_reclaimed_under_a_new_generation ... ok
+test tests::dependencies_priority_retry_and_idempotency ... ok
+test tests::higher_priority_is_claimed_first_and_cancel_blocks_completion ... ok
+test tests::placement_without_destination_permit_fails_closed ... ok
+test tests::resource_budget_does_not_oversubscribe ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/mh_zero-233613e84f25ea6a)
+
+running 1 test
+test tests::unqualified_zero_does_not_grant_execution ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests mh_agent
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests mh_amf
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests mh_anp
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests mh_central
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests mh_contracts
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests mh_link
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests mh_profile
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests mh_relay
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests mh_sdk
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests mh_session
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests mh_ssdb
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests mh_workload
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests mh_zero
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

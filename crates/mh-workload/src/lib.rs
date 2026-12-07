@@ -316,6 +316,31 @@ impl Scheduler {
     }
 }
 
+/// Placement budget. Reserving capacity does not grant execution authority.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ResourceBudget {
+    cpu_millis: u32,
+    memory_mib: u32,
+}
+
+impl ResourceBudget {
+    pub const fn new(cpu_millis: u32, memory_mib: u32) -> Self {
+        Self {
+            cpu_millis,
+            memory_mib,
+        }
+    }
+
+    pub fn try_reserve(&mut self, cpu_millis: u32, memory_mib: u32) -> Result<(), WorkError> {
+        if cpu_millis > self.cpu_millis || memory_mib > self.memory_mib {
+            return Err(WorkError::Quota);
+        }
+        self.cpu_millis -= cpu_millis;
+        self.memory_mib -= memory_mib;
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -397,5 +422,14 @@ mod tests {
             sched.complete(id, 1, "late", b"no".to_vec(), true),
             Err(WorkError::StaleLease)
         );
+    }
+
+    #[test]
+    fn resource_budget_does_not_oversubscribe() {
+        let mut budget = ResourceBudget::new(100, 64);
+        budget.try_reserve(40, 16).unwrap();
+        assert_eq!(budget.try_reserve(70, 1), Err(WorkError::Quota));
+        budget.try_reserve(60, 48).unwrap();
+        assert_eq!(budget.try_reserve(1, 1), Err(WorkError::Quota));
     }
 }

@@ -319,9 +319,11 @@ dependencies = [
 name = "horizon-central"
 version = "0.1.0"
 dependencies = [
+ "mh-central",
  "mh-contracts",
  "mh-sdk",
  "serde_json",
+ "tokio",
 ]
 
 [[package]]
@@ -407,6 +409,7 @@ name = "mh-central"
 version = "0.1.0"
 dependencies = [
  "mh-contracts",
+ "tokio",
 ]
 
 [[package]]

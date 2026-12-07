@@ -1,5 +1,5 @@
 {
-  "checkpoint": "CP-001",
+  "checkpoint": "CP-002",
   "qualified": false,
   "production_approved": false,
   "two_host_acceptance": false,
@@ -31,7 +31,7 @@
       "name": "Multiplexed streams and relay pools",
       "status": "partial",
       "qualified": false,
-      "notes": "Stream quota, AMF StreamReceiver order and half-close, relay trust denial, and a two-socket laboratory TCP echo are tested. Not QUIC. Not multi-host."
+      "notes": "Stream quota, AMF StreamReceiver order and half-close, relay trust denial, relay failover inside one application, and two logical streams on one laboratory TCP connection are tested. Not QUIC. Not multi-host."
     },
     {
       "id": "M04",
@@ -59,14 +59,14 @@
       "name": "SDK and optional daemon",
       "status": "partial",
       "qualified": false,
-      "notes": "laboratory() constructs an embedded runtime. production() is refused. horizon-peer is an explicit laboratory TCP fixture, not a sidecar IPC daemon."
+      "notes": "laboratory() constructs an embedded runtime. production() is refused. horizon-peer remains an explicit laboratory TCP fixture. horizon-central can serve a loopback inspection API. That API is not authenticated and is not a sidecar IPC daemon."
     },
     {
       "id": "M08",
       "name": "Central registration and federation",
       "status": "partial",
       "qualified": false,
-      "notes": "Fresh policy fails closed when the link is down or stale. No network management service is deployed."
+      "notes": "Fresh policy fails closed when the link is down or stale, including through the loopback inspection API. No distributed network management service is deployed."
     },
     {
       "id": "M09",

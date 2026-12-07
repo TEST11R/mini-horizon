@@ -1,6 +1,6 @@
 # Dependency register
 
-CP-001 direct dependencies. Transitive crates are locked in `Cargo.lock`.
+CP-002 direct dependencies. Transitive crates are locked in `Cargo.lock`.
 No dependency audit tool was run beyond `cargo` resolving the lockfile.
 No advisory database scan is claimed.
 
@@ -10,12 +10,12 @@ No advisory database scan is claimed.
 | `tokio` 1 | crates.io | Laboratory TCP and test runtime | None | No | Adopted |
 | `serde` `serde_json` | crates.io | Acceptance-register test only (`horizon-central` dev-dependency) | None | No | Dev only |
 
-## Evaluated and not adopted in CP-001
+## Evaluated and not adopted in CP-002
 
 | Candidate | Why it is not linked |
 | --- | --- |
-| quinn | No QUIC endpoint was built or tested. |
-| rustls / aws-lc-rs | Required for the hybrid profile. Not wired. Naming the profile returns `HybridUnwired`. |
+| quinn / `anp-transport-quic` | Present in canonical ANP. Not linked. `ANP_READY` is false, and `anp-core` requires `aws-lc-rs`. |
+| rustls / aws-lc-rs | Required for the hybrid profile. CMake is not available in this laboratory, and no handshake was wired. Naming the profile returns `HybridUnwired`. |
 | tower, tracing, opentelemetry | Not required for this checkpoint. |
 | rust-sdk MCP | MCP stays in linked `amf-core`. No second gateway. |
 | libp2p / yamux | Not used. Would be a second network stack. |

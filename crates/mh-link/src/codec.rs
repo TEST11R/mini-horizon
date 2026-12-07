@@ -16,12 +16,39 @@ pub struct InvokeBody {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Frame {
-    Hello { peer: String, hybrid_required: bool },
+    Hello {
+        peer: String,
+        hybrid_required: bool,
+    },
     HelloOk,
-    HelloReject { code: u16 },
-    Heartbeat { generation: u64, now_unix: u64 },
+    HelloReject {
+        code: u16,
+    },
+    Heartbeat {
+        generation: u64,
+        now_unix: u64,
+    },
     Invoke(InvokeBody),
-    Result { code: u16, payload: Vec<u8> },
+    Result {
+        code: u16,
+        payload: Vec<u8>,
+    },
+    OpenStream {
+        id: u32,
+    },
+    StreamData {
+        id: u32,
+        fin: bool,
+        payload: Vec<u8>,
+    },
+    StreamCredit {
+        id: u32,
+        credit: u32,
+    },
+    StreamReset {
+        id: u32,
+        code: u16,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -73,6 +100,26 @@ pub fn encode(frame: &Frame) -> Result<Vec<u8>, CodecError> {
             body.push(6);
             body.extend_from_slice(&code.to_be_bytes());
             put_bytes(&mut body, payload)?;
+        }
+        Frame::OpenStream { id } => {
+            body.push(7);
+            body.extend_from_slice(&id.to_be_bytes());
+        }
+        Frame::StreamData { id, fin, payload } => {
+            body.push(8);
+            body.extend_from_slice(&id.to_be_bytes());
+            body.push(u8::from(*fin));
+            put_bytes(&mut body, payload)?;
+        }
+        Frame::StreamCredit { id, credit } => {
+            body.push(9);
+            body.extend_from_slice(&id.to_be_bytes());
+            body.extend_from_slice(&credit.to_be_bytes());
+        }
+        Frame::StreamReset { id, code } => {
+            body.push(10);
+            body.extend_from_slice(&id.to_be_bytes());
+            body.extend_from_slice(&code.to_be_bytes());
         }
     }
     if body.len() > MAX_FRAME_BYTES {
@@ -155,6 +202,30 @@ pub fn decode(mut input: &[u8]) -> Result<Frame, CodecError> {
             let payload = take_bytes(&mut input)?.to_vec();
             finish(input)?;
             Ok(Frame::Result { code, payload })
+        }
+        7 => {
+            let id = read_u32(&mut input)?;
+            finish(input)?;
+            Ok(Frame::OpenStream { id })
+        }
+        8 => {
+            let id = read_u32(&mut input)?;
+            let fin = read_u8(&mut input)? == 1;
+            let payload = take_bytes(&mut input)?.to_vec();
+            finish(input)?;
+            Ok(Frame::StreamData { id, fin, payload })
+        }
+        9 => {
+            let id = read_u32(&mut input)?;
+            let credit = read_u32(&mut input)?;
+            finish(input)?;
+            Ok(Frame::StreamCredit { id, credit })
+        }
+        10 => {
+            let id = read_u32(&mut input)?;
+            let code = read_u16(&mut input)?;
+            finish(input)?;
+            Ok(Frame::StreamReset { id, code })
         }
         _ => Err(CodecError::UnknownTag),
     }

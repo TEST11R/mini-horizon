@@ -1,0 +1,154 @@
+//! Logical streams on one laboratory connection.
+//!
+//! Bytes accepted here are not executed and are not an AMF grant.
+//! This is not QUIC and it does not provide flow control on the wire
+//! beyond the credit counter in this process.
+
+use std::collections::BTreeMap;
+
+pub const DEFAULT_MAX_STREAMS: usize = 8;
+pub const DEFAULT_CREDIT: u32 = 4_096;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MuxError {
+    Invalid,
+    Duplicate,
+    Quota,
+    Unknown,
+    Closed,
+    Credit,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Inbound {
+    pub bytes: Vec<u8>,
+    pub fin: bool,
+}
+
+#[derive(Debug)]
+struct Stream {
+    recv_left: u32,
+    recv_fin: bool,
+    reset: bool,
+}
+
+#[derive(Debug)]
+pub struct StreamMux {
+    max_streams: usize,
+    initial_credit: u32,
+    streams: BTreeMap<u32, Stream>,
+}
+
+impl StreamMux {
+    pub fn standard() -> Self {
+        Self::with_limits(DEFAULT_MAX_STREAMS, DEFAULT_CREDIT)
+    }
+
+    pub fn with_limits(max_streams: usize, initial_credit: u32) -> Self {
+        Self {
+            max_streams,
+            initial_credit,
+            streams: BTreeMap::new(),
+        }
+    }
+
+    pub fn open(&mut self, id: u32) -> Result<u32, MuxError> {
+        if id == 0 {
+            return Err(MuxError::Invalid);
+        }
+        if self.streams.contains_key(&id) {
+            return Err(MuxError::Duplicate);
+        }
+        if self.streams.len() >= self.max_streams {
+            return Err(MuxError::Quota);
+        }
+        self.streams.insert(
+            id,
+            Stream {
+                recv_left: self.initial_credit,
+                recv_fin: false,
+                reset: false,
+            },
+        );
+        Ok(self.initial_credit)
+    }
+
+    pub fn push(&mut self, id: u32, bytes: &[u8], fin: bool) -> Result<Inbound, MuxError> {
+        let stream = self.streams.get_mut(&id).ok_or(MuxError::Unknown)?;
+        if stream.reset || stream.recv_fin {
+            return Err(MuxError::Closed);
+        }
+        let len = u32::try_from(bytes.len()).map_err(|_| MuxError::Credit)?;
+        if len > stream.recv_left {
+            return Err(MuxError::Credit);
+        }
+        stream.recv_left -= len;
+        stream.recv_fin = fin;
+        Ok(Inbound {
+            bytes: bytes.to_vec(),
+            fin,
+        })
+    }
+
+    pub fn grant(&mut self, id: u32, credit: u32) -> Result<(), MuxError> {
+        let stream = self.streams.get_mut(&id).ok_or(MuxError::Unknown)?;
+        if stream.reset {
+            return Err(MuxError::Closed);
+        }
+        let cap = self
+            .initial_credit
+            .saturating_mul(4)
+            .max(self.initial_credit);
+        stream.recv_left = stream.recv_left.saturating_add(credit).min(cap);
+        Ok(())
+    }
+
+    pub fn reset(&mut self, id: u32) -> Result<(), MuxError> {
+        let stream = self.streams.get_mut(&id).ok_or(MuxError::Unknown)?;
+        stream.reset = true;
+        stream.recv_fin = true;
+        Ok(())
+    }
+
+    pub fn len(&self) -> usize {
+        self.streams.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.streams.is_empty()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn two_streams_stay_independent_until_half_close() {
+        let mut mux = StreamMux::standard();
+        assert_eq!(mux.open(1).unwrap(), DEFAULT_CREDIT);
+        assert_eq!(mux.open(2).unwrap(), DEFAULT_CREDIT);
+        let first = mux.push(1, b"alpha", false).unwrap();
+        let second = mux.push(2, b"beta", true).unwrap();
+        assert_eq!(first.bytes, b"alpha");
+        assert!(!first.fin);
+        assert_eq!(second.bytes, b"beta");
+        assert!(second.fin);
+        assert_eq!(mux.push(2, b"more", false).unwrap_err(), MuxError::Closed);
+        assert_eq!(mux.push(1, b"!", true).unwrap().bytes, b"!");
+    }
+
+    #[test]
+    fn credit_quota_and_reset_fail_closed() {
+        let mut mux = StreamMux::with_limits(1, 4);
+        assert_eq!(mux.open(0).unwrap_err(), MuxError::Invalid);
+        mux.open(1).unwrap();
+        assert_eq!(mux.open(1).unwrap_err(), MuxError::Duplicate);
+        assert_eq!(mux.open(2).unwrap_err(), MuxError::Quota);
+        assert_eq!(mux.push(1, b"12345", false).unwrap_err(), MuxError::Credit);
+        assert_eq!(mux.push(1, b"1234", false).unwrap().bytes, b"1234");
+        mux.reset(1).unwrap();
+        assert_eq!(mux.push(1, b"z", false).unwrap_err(), MuxError::Closed);
+        assert_eq!(mux.push(9, b"z", false).unwrap_err(), MuxError::Unknown);
+    }
+}

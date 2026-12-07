@@ -28,8 +28,9 @@ later adapter calls AMF's gateway.
 
 ## Central Horizon
 
-In-process records only. There is no federated wire format in CP-001.
-Fresh policy is refuse-closed. There is no stale-policy compatibility mode.
+In-process records, plus a laboratory HTTP inspection API on loopback.
+There is no federated wire format. Fresh policy is refuse-closed. There is
+no stale-policy compatibility mode. The HTTP API is not authenticated.
 
 ## Identity
 
@@ -38,7 +39,7 @@ not connected. Credential version checks are local to `mh-agent`.
 
 ## Profiles
 
-| Profile | Negotiated in CP-001 |
+| Profile | Negotiated in CP-002 |
 | --- | --- |
 | `Tls13X25519Mlkem768Aes256Gcm` | No. `HybridUnwired` if named, `DowngradeRejected` if absent while mandatory. |
 | `LaboratoryLoopback` | Only with `NegotiationPolicy::laboratory()` and `LaboratoryPermit`. |

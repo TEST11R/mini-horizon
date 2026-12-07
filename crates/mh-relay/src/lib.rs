@@ -42,12 +42,23 @@ pub enum RelayDeny {
     CrossTenant,
     UntrustedHop,
     NoCapacity,
+    Unavailable,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RelayOffer {
+    pub relay: RelayId,
+    pub app: BoundedName,
+    pub fresh_until_unix: u64,
+    pub capacity: u32,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct RelayFabric {
     enrollments: BTreeMap<(String, String, String), Enrollment>,
     trusts: BTreeSet<(String, String)>,
+    offers: Vec<RelayOffer>,
+    unavailable: BTreeSet<String>,
 }
 
 impl RelayFabric {
@@ -100,6 +111,66 @@ impl RelayFabric {
             return Err(RelayDeny::Unknown);
         }
         Ok(enrollment)
+    }
+
+    pub fn offer(&mut self, offer: RelayOffer) {
+        self.offers.push(offer);
+    }
+
+    pub fn mark_unavailable(&mut self, relay: &str) {
+        self.unavailable.insert(relay.to_owned());
+    }
+
+    /// Pick one fresh relay for this application. A failed relay is skipped.
+    /// An offer for a different application is never selected.
+    pub fn select(&self, app: &str, now_unix: u64) -> Result<&RelayOffer, RelayDeny> {
+        let mut best: Option<&RelayOffer> = None;
+        let mut saw_app = false;
+        let mut saw_fresh = false;
+        let mut saw_blocked = false;
+        for offer in &self.offers {
+            if offer.app.as_str() != app {
+                continue;
+            }
+            saw_app = true;
+            if now_unix > offer.fresh_until_unix {
+                continue;
+            }
+            saw_fresh = true;
+            if self.unavailable.contains(offer.relay.as_str()) {
+                saw_blocked = true;
+                continue;
+            }
+            if offer.capacity == 0 {
+                continue;
+            }
+            best = Some(match best {
+                None => offer,
+                Some(current) => {
+                    if offer.capacity > current.capacity
+                        || (offer.capacity == current.capacity
+                            && offer.relay.as_str() < current.relay.as_str())
+                    {
+                        offer
+                    } else {
+                        current
+                    }
+                }
+            });
+        }
+        if let Some(selected) = best {
+            return Ok(selected);
+        }
+        if !saw_app {
+            return Err(RelayDeny::Unknown);
+        }
+        if !saw_fresh {
+            return Err(RelayDeny::Stale);
+        }
+        if saw_blocked {
+            return Err(RelayDeny::Unavailable);
+        }
+        Err(RelayDeny::NoCapacity)
     }
 
     fn trusted(&self, left: &str, right: &str) -> bool {
@@ -210,6 +281,55 @@ mod tests {
                 )
                 .unwrap_err(),
             RelayDeny::Unknown
+        );
+    }
+
+    #[test]
+    fn selection_fails_over_inside_one_application() {
+        let mut fabric = RelayFabric::default();
+        fabric.offer(RelayOffer {
+            relay: RelayId::parse("relay-east").unwrap(),
+            app: name("terminal"),
+            fresh_until_unix: 100,
+            capacity: 1,
+        });
+        fabric.offer(RelayOffer {
+            relay: RelayId::parse("relay-west").unwrap(),
+            app: name("terminal"),
+            fresh_until_unix: 100,
+            capacity: 4,
+        });
+        fabric.offer(RelayOffer {
+            relay: RelayId::parse("relay-other").unwrap(),
+            app: name("other-app"),
+            fresh_until_unix: 100,
+            capacity: 9,
+        });
+        assert_eq!(
+            fabric.select("terminal", 50).unwrap().relay.as_str(),
+            "relay-west"
+        );
+        fabric.mark_unavailable("relay-west");
+        assert_eq!(
+            fabric.select("terminal", 50).unwrap().relay.as_str(),
+            "relay-east"
+        );
+        fabric.mark_unavailable("relay-east");
+        assert_eq!(
+            fabric.select("terminal", 50).unwrap_err(),
+            RelayDeny::Unavailable
+        );
+        assert_eq!(
+            fabric.select("other-app", 50).unwrap().relay.as_str(),
+            "relay-other"
+        );
+        assert_eq!(
+            fabric.select("missing", 50).unwrap_err(),
+            RelayDeny::Unknown
+        );
+        assert_eq!(
+            fabric.select("terminal", 101).unwrap_err(),
+            RelayDeny::Stale
         );
     }
 }

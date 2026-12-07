@@ -4,7 +4,8 @@
 //!
 //! This crate does not implement a handshake, a key combiner, or a primitive.
 //! `Tls13X25519Mlkem768Aes256Gcm` is the mandatory target profile and is not
-//! wired to a provider in CP-001. Laboratory loopback cannot satisfy it.
+//! wired to a provider. Laboratory loopback cannot satisfy it. Linking the
+//! canonical ANP stack would pull aws-lc, which this workspace does not build.
 
 use mh_contracts::CHECKPOINT;
 

@@ -5,6 +5,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
 use crate::codec::{decode, encode, Frame, InvokeBody};
+use crate::mux::{MuxError, StreamMux};
 use crate::peer::{fixture, CallError, PeerSession};
 use crate::MAX_FRAME_BYTES;
 
@@ -68,6 +69,7 @@ pub async fn serve_connection(
         }
         Frame::Hello { .. } => {
             write_frame(sock, &Frame::HelloOk).await?;
+            let mut mux = StreamMux::standard();
             loop {
                 let frame = read_frame(sock).await?;
                 match frame {
@@ -100,6 +102,40 @@ pub async fn serve_connection(
                             Err(err) => (result_code(err), Vec::new()),
                         };
                         write_frame(sock, &Frame::Result { code, payload }).await?;
+                    }
+                    Frame::OpenStream { id } => match mux.open(id) {
+                        Ok(credit) => {
+                            write_frame(sock, &Frame::StreamCredit { id, credit }).await?;
+                        }
+                        Err(_) => {
+                            write_frame(sock, &Frame::StreamReset { id, code: 3 }).await?;
+                        }
+                    },
+                    Frame::StreamData { id, fin, payload } => match mux.push(id, &payload, fin) {
+                        Ok(inbound) => {
+                            // Laboratory reflector. Delivery is not execution.
+                            write_frame(
+                                sock,
+                                &Frame::StreamData {
+                                    id,
+                                    fin: inbound.fin,
+                                    payload: inbound.bytes,
+                                },
+                            )
+                            .await?;
+                        }
+                        Err(MuxError::Credit | MuxError::Quota) => {
+                            write_frame(sock, &Frame::StreamReset { id, code: 3 }).await?;
+                        }
+                        Err(_) => {
+                            write_frame(sock, &Frame::StreamReset { id, code: 11 }).await?;
+                        }
+                    },
+                    Frame::StreamCredit { id, credit } => {
+                        let _ = mux.grant(id, credit);
+                    }
+                    Frame::StreamReset { id, .. } => {
+                        let _ = mux.reset(id);
                     }
                     Frame::Result { .. }
                     | Frame::HelloOk
@@ -148,6 +184,89 @@ pub async fn laboratory_call(
         Frame::Result { code, .. } => Err(LinkError::Remote(code)),
         _ => Err(LinkError::Codec),
     }
+}
+
+pub async fn laboratory_streams(
+    addr: &str,
+    permit: LaboratoryPermit,
+) -> Result<(Vec<u8>, Vec<u8>), LinkError> {
+    let _ = permit;
+    let mut sock = TcpStream::connect(addr).await?;
+    write_frame(
+        &mut sock,
+        &Frame::Hello {
+            peer: fixture::CALLER.into(),
+            hybrid_required: false,
+        },
+    )
+    .await?;
+    match read_frame(&mut sock).await? {
+        Frame::HelloOk => {}
+        Frame::HelloReject { code } => return Err(LinkError::Rejected(code)),
+        _ => return Err(LinkError::Codec),
+    }
+    write_frame(&mut sock, &Frame::OpenStream { id: 1 }).await?;
+    write_frame(&mut sock, &Frame::OpenStream { id: 2 }).await?;
+    let mut got_credit = 0;
+    let mut first = Vec::new();
+    let mut second = Vec::new();
+    let mut first_fin = false;
+    let mut second_fin = false;
+    while got_credit < 2 {
+        match read_frame(&mut sock).await? {
+            Frame::StreamCredit { .. } => got_credit += 1,
+            _ => return Err(LinkError::Codec),
+        }
+    }
+    write_frame(
+        &mut sock,
+        &Frame::StreamData {
+            id: 1,
+            fin: false,
+            payload: b"alpha".to_vec(),
+        },
+    )
+    .await?;
+    write_frame(
+        &mut sock,
+        &Frame::StreamData {
+            id: 2,
+            fin: true,
+            payload: b"beta".to_vec(),
+        },
+    )
+    .await?;
+    write_frame(
+        &mut sock,
+        &Frame::StreamData {
+            id: 1,
+            fin: true,
+            payload: b"!".to_vec(),
+        },
+    )
+    .await?;
+    while !first_fin || !second_fin {
+        match read_frame(&mut sock).await? {
+            Frame::StreamData {
+                id: 1,
+                fin,
+                payload,
+            } => {
+                first.extend(payload);
+                first_fin = fin || first_fin;
+            }
+            Frame::StreamData {
+                id: 2,
+                fin,
+                payload,
+            } => {
+                second.extend(payload);
+                second_fin = fin || second_fin;
+            }
+            _ => return Err(LinkError::Codec),
+        }
+    }
+    Ok((first, second))
 }
 
 pub async fn laboratory_serve(
@@ -314,5 +433,22 @@ mod tests {
                 .unwrap(),
             b"two"
         );
+    }
+
+    #[tokio::test]
+    async fn one_connection_carries_two_independent_streams() {
+        let guard = LaboratoryGuard::memory();
+        install_fixture(&guard).unwrap();
+        let session = Arc::new(Mutex::new(PeerSession::new(guard, fixture::NOW)));
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = laboratory_serve(listener, session, permit()).await;
+        });
+        let (first, second) = laboratory_streams(&addr.to_string(), permit())
+            .await
+            .unwrap();
+        assert_eq!(first, b"alpha!");
+        assert_eq!(second, b"beta");
     }
 }

@@ -182,6 +182,34 @@ impl StreamQuota {
     }
 }
 
+/// Client reconnect schedule. The attempt counter is local bookkeeping.
+/// It does not reopen a socket by itself.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Reconnect {
+    attempt: u32,
+    cap_ms: u64,
+}
+
+impl Reconnect {
+    pub const fn new(cap_ms: u64) -> Self {
+        Self { attempt: 0, cap_ms }
+    }
+
+    pub fn next_delay_ms(&mut self, jitter_unit: u16) -> u64 {
+        let delay = backoff_delay_ms(self.attempt, self.cap_ms, jitter_unit);
+        self.attempt = self.attempt.saturating_add(1);
+        delay
+    }
+
+    pub const fn reset(&mut self) {
+        self.attempt = 0;
+    }
+
+    pub const fn attempt(&self) -> u32 {
+        self.attempt
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct HeartbeatClock {
     last_unix: u64,
@@ -268,5 +296,19 @@ mod tests {
         clock.beat(10);
         assert!(clock.check(15).is_ok());
         assert_eq!(clock.check(16), Err(SessionError::HeartbeatStale));
+    }
+
+    #[test]
+    fn reconnect_delay_grows_until_the_cap_then_resets() {
+        let mut schedule = Reconnect::new(1_500);
+        let first = schedule.next_delay_ms(0);
+        let second = schedule.next_delay_ms(0);
+        assert!(second > first);
+        for _ in 0..12 {
+            assert!(schedule.next_delay_ms(1000) <= 1_500);
+        }
+        schedule.reset();
+        assert_eq!(schedule.attempt(), 0);
+        assert_eq!(schedule.next_delay_ms(0), first);
     }
 }

@@ -1,7 +1,7 @@
 # Developer reference
 
 Rust edition 2021. `unsafe_code` is forbidden. Clippy `all` is denied.
-Minimum `rust-version` is 1.88. CP-001 was built with 1.99.
+Minimum `rust-version` is 1.88. CP-002 was built with 1.99 on Linux x86_64.
 
 ## Public entry points
 
@@ -12,6 +12,8 @@ Minimum `rust-version` is 1.88. CP-001 was built with 1.99.
 | `mh_session::backoff_delay_ms` | 200 ms base, exponential, capped, deterministic jitter. |
 | `mh_session::OutboundQueue` | Heartbeats dequeue before data. |
 | `mh_relay::RelayFabric::route` | Denies cross-application, stale enrollment, and untrusted hops. |
+| `mh_relay::RelayFabric::select` | Fails over inside one application. Never returns another application's offer. |
+| `mh_central::listen` | Refuses a non-loopback bind. |
 | `mh_agent::AgentDirectory::effective_capabilities` | Intersection of agent capabilities and the ticket. |
 | `mh_workload::Scheduler` | Priority queue, dependency unblock, lease generation, idempotency conflict. |
 | `mh_central::ControlPlane::fresh_policy` | Requires `link_up` and an unexpired fetch time. |
