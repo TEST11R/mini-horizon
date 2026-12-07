@@ -95,6 +95,21 @@
       "environment": "isolated Linux sandbox or authorized Server Lab",
       "source_base": "d0abf87a755c5c9434bd45538ccdace05d195d1d",
       "source_revision": "a2910f691418e8b379d48c17115a05ecd31b0f9d"
+    },
+    {
+      "id": "MH-E03",
+      "work": "Canonical Arcum Auth adapter revalidates bearer and refuses zero or revoked credential revision",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-sdk",
+        "arcum_connector_principal_revalidates_bearer_and_binds_revision"
+      ],
+      "status": "pending",
+      "environment": "isolated Linux sandbox; fixture verifier, independent live Auth qualification remains separate",
+      "source_base": "801505e01398d3233748f4f21732c4175ec40907"
     }
   ],
   "source_revision": "26b535917fa22733aa8db98d07b29d19a64f99f8",

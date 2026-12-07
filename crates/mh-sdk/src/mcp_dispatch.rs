@@ -4,8 +4,12 @@
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use amf_core::arcum_auth_mcp::{ArcumAuthMcpAuthenticator, ArcumAuthTokenVerifier};
 use amf_core::mcp_dispatch_executor::GuardedMcpHttpExecutor;
-use amf_core::mcp_http_server::{McpHttpCancellation, McpHttpPrincipal, McpHttpToolExecutor};
+use amf_core::mcp_http_server::{
+    McpHttpAuthenticationError, McpHttpAuthenticator, McpHttpCancellation, McpHttpPrincipal,
+    McpHttpToolExecutor,
+};
 use serde_json::Value;
 
 use crate::mcp_connectors::{ConnectorDirectory, ConnectorKey, Direction, Session};
@@ -26,6 +30,57 @@ pub enum DispatchBoundaryError {
 /// parser, and must never be implemented using caller-controlled JSON fields.
 pub trait CurrentPrincipal {
     fn current(&mut self) -> Result<(McpHttpPrincipal, u64), DispatchBoundaryError>;
+}
+
+/// Resolves the current credential revision of this exact verified token.
+/// Bind the token identifier to the connector revision in trusted custody.
+/// A lookup of only the connector's latest revision can accept a rotated token.
+pub trait ConnectorCredentialAuthority {
+    fn revision_for(&mut self, principal: &McpHttpPrincipal) -> Result<u64, DispatchBoundaryError>;
+}
+
+/// Request-scoped composition with the canonical AMF Arcum Auth adapter.
+/// The deployment supplies the verifier and the independent revision binding.
+/// The bearer stays borrowed for the duration of the request.
+pub struct ArcumConnectorPrincipal<'a, V> {
+    authenticator: &'a ArcumAuthMcpAuthenticator<V>,
+    bearer: &'a [u8],
+    credentials: &'a mut dyn ConnectorCredentialAuthority,
+}
+
+impl<'a, V: ArcumAuthTokenVerifier> ArcumConnectorPrincipal<'a, V> {
+    pub fn new(
+        authenticator: &'a ArcumAuthMcpAuthenticator<V>,
+        bearer: &'a [u8],
+        credentials: &'a mut dyn ConnectorCredentialAuthority,
+    ) -> Self {
+        Self {
+            authenticator,
+            bearer,
+            credentials,
+        }
+    }
+}
+
+impl<V: ArcumAuthTokenVerifier> CurrentPrincipal for ArcumConnectorPrincipal<'_, V> {
+    fn current(&mut self) -> Result<(McpHttpPrincipal, u64), DispatchBoundaryError> {
+        let principal = self
+            .authenticator
+            .authenticate_bearer(self.bearer)
+            .map_err(|error| match error {
+                McpHttpAuthenticationError::InvalidCredential => {
+                    DispatchBoundaryError::IdentityMismatch
+                }
+                McpHttpAuthenticationError::AuthorityUnavailable => {
+                    DispatchBoundaryError::AuthorityUnavailable
+                }
+            })?;
+        let revision = self.credentials.revision_for(&principal)?;
+        if revision == 0 {
+            return Err(DispatchBoundaryError::IdentityMismatch);
+        }
+        Ok((principal, revision))
+    }
 }
 
 fn unix_now() -> Result<u64, DispatchBoundaryError> {
@@ -127,8 +182,13 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use amf_core::arcum_auth_mcp::VerifiedArcumAuthClaims;
     use amf_core::mcp_http_server::McpPrincipalKind;
     use mh_contracts::BoundedName;
+    use std::sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    };
 
     fn principal() -> McpHttpPrincipal {
         McpHttpPrincipal {
@@ -145,6 +205,73 @@ mod tests {
             scopes: ["mcp:tools:call".into()].into_iter().collect(),
             delegation_chain: Vec::new(),
         }
+    }
+
+    struct FixtureVerifier(Arc<AtomicBool>);
+
+    impl ArcumAuthTokenVerifier for FixtureVerifier {
+        fn verify_and_introspect(
+            &self,
+            bearer: &[u8],
+            now: u64,
+        ) -> Result<VerifiedArcumAuthClaims, McpHttpAuthenticationError> {
+            if bearer != b"fixture" || self.0.load(Ordering::Relaxed) {
+                return Err(McpHttpAuthenticationError::InvalidCredential);
+            }
+            let p = principal();
+            Ok(VerifiedArcumAuthClaims {
+                issuer: p.issuer,
+                subject: p.subject,
+                tenant_id: p.tenant_id,
+                app_router_id: p.app_router_id,
+                caller_id: p.caller_id,
+                principal_kind: p.principal_kind,
+                audience: p.audience,
+                token_id: p.token_id,
+                issued_at_unix: now,
+                expires_at_unix: now + 30,
+                scopes: p.scopes.into_iter().collect(),
+                delegation_chain: p.delegation_chain,
+            })
+        }
+    }
+
+    struct FixtureCredentials(u64);
+
+    impl ConnectorCredentialAuthority for FixtureCredentials {
+        fn revision_for(&mut self, p: &McpHttpPrincipal) -> Result<u64, DispatchBoundaryError> {
+            assert_eq!(
+                (&*p.tenant_id, &*p.caller_id, &*p.token_id),
+                ("tenant", "client", "fixture")
+            );
+            Ok(self.0)
+        }
+    }
+
+    #[test]
+    fn arcum_connector_principal_revalidates_bearer_and_binds_revision() {
+        let revoked = Arc::new(AtomicBool::new(false));
+        let authenticator = ArcumAuthMcpAuthenticator::new_for_mcp(
+            FixtureVerifier(Arc::clone(&revoked)),
+            "auth",
+            "mcp",
+            60,
+        )
+        .unwrap();
+        let mut credentials = FixtureCredentials(0);
+        assert_eq!(
+            ArcumConnectorPrincipal::new(&authenticator, b"fixture", &mut credentials).current(),
+            Err(DispatchBoundaryError::IdentityMismatch),
+        );
+        credentials.0 = 2;
+        let mut request =
+            ArcumConnectorPrincipal::new(&authenticator, b"fixture", &mut credentials);
+        assert_eq!(request.current().unwrap().1, 2);
+        revoked.store(true, Ordering::Relaxed);
+        assert_eq!(
+            request.current(),
+            Err(DispatchBoundaryError::IdentityMismatch)
+        );
     }
 
     #[test]
@@ -189,10 +316,19 @@ mod tests {
         let k = ConnectorKey::parse("app", "tenant", "client").unwrap();
         d.register(
             k.clone(),
-            Direction::Outbound { endpoint_ref: BoundedName::parse("fixture").unwrap() },
-            1, 20, 1, 1,
-        ).unwrap();
+            Direction::Outbound {
+                endpoint_ref: BoundedName::parse("fixture").unwrap(),
+            },
+            1,
+            20,
+            1,
+            1,
+        )
+        .unwrap();
         let s = d.open_session(&k, 1, 15, 2).unwrap();
-        assert_eq!(check_identity(&d, &k, &s, &principal(), 1, 3), Err(DispatchBoundaryError::LifecycleDenied));
+        assert_eq!(
+            check_identity(&d, &k, &s, &principal(), 1, 3),
+            Err(DispatchBoundaryError::LifecycleDenied)
+        );
     }
 }

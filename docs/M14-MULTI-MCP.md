@@ -25,3 +25,7 @@ The SDK now references the pinned canonical AMF core crate directly. `ConnectorC
 The local directory exposes the current status of an exact connector record to its trusted embedding. Status separates revocation, disablement and credential expiry and reports the count of unexpired logical sessions and any active reconnect delay. The embedding must authorize disclosure. Logical sessions describe directory state. Network health requires transport evidence.
 
 Catalogue staging applies the existing 256-tool cap before canonical AMF validation and descriptor hashing. A rejected discovery leaves the previously accepted revision and its approvals intact. The bulk test queue tracks both regressions.
+
+## Arcum Auth principal composition
+
+`ArcumConnectorPrincipal` composes the pinned AMF Arcum Auth authenticator with a deployment-owned lookup of the credential revision bound to the verified token. Each dispatch boundary lookup authenticates the bearer again. Invalid tokens and missing or zero revisions fail closed. A deployment must supply the independent Arcum Auth verifier and exact token-to-revision binding. No Auth endpoint, network listener or Guard replacement is introduced by the adapter.
