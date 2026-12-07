@@ -247,10 +247,21 @@ pub fn discover_authenticated_tools(
     ) {
         return Err(protocol_error(McpProtocolError::InvalidRequest));
     }
-    match catalogue
+    let prepared = catalogue
         .prepare(&directory, session, now, payload)
-        .map_err(PrepareCallError::Gateway)?
-    {
+        .map_err(PrepareCallError::Gateway)?;
+    let disclosure_time = unix_now().map_err(PrepareCallError::Boundary)?;
+    check_scoped_identity(
+        &directory,
+        key,
+        session,
+        &principal,
+        version,
+        disclosure_time,
+        "mcp:tools:read",
+    )
+    .map_err(PrepareCallError::Boundary)?;
+    match prepared {
         Prepared::Response(response) => Ok(response),
         Prepared::ToolCall(_) => Err(protocol_error(McpProtocolError::InvalidRequest)),
     }

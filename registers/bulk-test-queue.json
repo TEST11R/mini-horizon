@@ -127,6 +127,14 @@
       "status": "pending",
       "environment": "isolated Linux sandbox",
       "source_revision": "6cc3e28b301c6780c5245373c2eaf86a35bb2dd6"
+    },
+    {
+      "id": "MH-F02",
+      "work": "Verify authenticated MCP discovery withholds its response when the principal or logical session expires during catalogue preparation",
+      "status": "pending",
+      "environment": "isolated Linux sandbox",
+      "source_base": "e4b27eb19467231f9b63aa659e8ce4d8dcbb5484",
+      "requires": "Deterministic disclosure-clock fixture"
     }
   ],
   "source_revision": "26b535917fa22733aa8db98d07b29d19a64f99f8",
