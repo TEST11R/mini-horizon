@@ -5,7 +5,9 @@ use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use amf_core::arcum_auth_mcp::{ArcumAuthMcpAuthenticator, ArcumAuthTokenVerifier};
+use amf_core::json_wire::parse_strict_json;
 use amf_core::mcp_dispatch_executor::GuardedMcpHttpExecutor;
+use amf_core::mcp_gateway::{McpProtocolError, MAX_MCP_MESSAGE_BYTES};
 use amf_core::mcp_http_server::{
     McpHttpAuthenticationError, McpHttpAuthenticator, McpHttpCancellation, McpHttpPrincipal,
     McpHttpToolExecutor,
@@ -13,7 +15,7 @@ use amf_core::mcp_http_server::{
 use serde_json::Value;
 
 use crate::mcp_connectors::{ConnectorDirectory, ConnectorKey, Direction, Session};
-use crate::mcp_gateway::{ConnectorCatalogue, PreparedCall};
+use crate::mcp_gateway::{ConnectorCatalogue, GatewayError, Prepared, PreparedCall};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DispatchBoundaryError {
@@ -98,6 +100,26 @@ fn check_identity(
     version: u64,
     now: u64,
 ) -> Result<(), DispatchBoundaryError> {
+    check_scoped_identity(
+        directory,
+        key,
+        session,
+        principal,
+        version,
+        now,
+        "mcp:tools:call",
+    )
+}
+
+fn check_scoped_identity(
+    directory: &ConnectorDirectory,
+    key: &ConnectorKey,
+    session: &Session,
+    principal: &McpHttpPrincipal,
+    version: u64,
+    now: u64,
+    scope: &str,
+) -> Result<(), DispatchBoundaryError> {
     let principal_key = ConnectorKey::parse(
         &principal.app_router_id,
         &principal.tenant_id,
@@ -107,7 +129,7 @@ fn check_identity(
     if &principal_key != key
         || principal.issued_at_unix > now
         || now >= principal.expires_at_unix
-        || !principal.scopes.contains("mcp:tools:call")
+        || !principal.scopes.contains(scope)
     {
         return Err(DispatchBoundaryError::IdentityMismatch);
     }
@@ -179,6 +201,90 @@ where
     Ok(result)
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum PrepareCallError {
+    Boundary(DispatchBoundaryError),
+    Gateway(GatewayError),
+    ExpectedToolCall,
+}
+
+/// Return approved catalogue metadata for a current inbound session with
+/// AMF's read scope. The canonical parser and gateway validate the envelope.
+pub fn discover_authenticated_tools(
+    directory: &Mutex<ConnectorDirectory>,
+    catalogue: &ConnectorCatalogue,
+    key: &ConnectorKey,
+    session: &Session,
+    authentication: &mut impl CurrentPrincipal,
+    payload: &[u8],
+) -> Result<Value, PrepareCallError> {
+    let (principal, version) = authentication
+        .current()
+        .map_err(PrepareCallError::Boundary)?;
+    let directory = directory
+        .lock()
+        .map_err(|_| PrepareCallError::Boundary(DispatchBoundaryError::AuthorityUnavailable))?;
+    let now = unix_now().map_err(PrepareCallError::Boundary)?;
+    check_scoped_identity(
+        &directory,
+        key,
+        session,
+        &principal,
+        version,
+        now,
+        "mcp:tools:read",
+    )
+    .map_err(PrepareCallError::Boundary)?;
+    let protocol_error = |error| PrepareCallError::Gateway(GatewayError::Protocol(error));
+    if payload.len() > MAX_MCP_MESSAGE_BYTES {
+        return Err(protocol_error(McpProtocolError::MessageTooLarge));
+    }
+    let request =
+        parse_strict_json(payload).map_err(|_| protocol_error(McpProtocolError::ParseError))?;
+    if !matches!(
+        request.get("method").and_then(Value::as_str),
+        Some("server/discover" | "tools/list")
+    ) {
+        return Err(protocol_error(McpProtocolError::InvalidRequest));
+    }
+    match catalogue
+        .prepare(&directory, session, now, payload)
+        .map_err(PrepareCallError::Gateway)?
+    {
+        Prepared::Response(response) => Ok(response),
+        Prepared::ToolCall(_) => Err(protocol_error(McpProtocolError::InvalidRequest)),
+    }
+}
+
+/// Prepare an inbound call using the current authenticated connector. The
+/// returned call remains inert until `dispatch_guarded` revalidates it.
+/// Catalogue responses stay on a separately scoped discovery path.
+pub fn prepare_authenticated_call(
+    directory: &Mutex<ConnectorDirectory>,
+    catalogue: &ConnectorCatalogue,
+    key: &ConnectorKey,
+    session: &Session,
+    authentication: &mut impl CurrentPrincipal,
+    payload: &[u8],
+) -> Result<PreparedCall, PrepareCallError> {
+    let (principal, version) = authentication
+        .current()
+        .map_err(PrepareCallError::Boundary)?;
+    let directory = directory
+        .lock()
+        .map_err(|_| PrepareCallError::Boundary(DispatchBoundaryError::AuthorityUnavailable))?;
+    let now = unix_now().map_err(PrepareCallError::Boundary)?;
+    check_identity(&directory, key, session, &principal, version, now)
+        .map_err(PrepareCallError::Boundary)?;
+    match catalogue
+        .prepare(&directory, session, now, payload)
+        .map_err(PrepareCallError::Gateway)?
+    {
+        Prepared::ToolCall(call) => Ok(call),
+        Prepared::Response(_) => Err(PrepareCallError::ExpectedToolCall),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -248,6 +354,18 @@ mod tests {
         }
     }
 
+    struct ReadOnlyPrincipal;
+
+    impl CurrentPrincipal for ReadOnlyPrincipal {
+        fn current(&mut self) -> Result<(McpHttpPrincipal, u64), DispatchBoundaryError> {
+            let mut p = principal();
+            p.issued_at_unix = unix_now()?;
+            p.expires_at_unix = p.issued_at_unix + 60;
+            p.scopes = ["mcp:tools:read".into()].into_iter().collect();
+            Ok((p, 2))
+        }
+    }
+
     #[test]
     fn arcum_connector_principal_revalidates_bearer_and_binds_revision() {
         let revoked = Arc::new(AtomicBool::new(false));
@@ -271,6 +389,101 @@ mod tests {
         assert_eq!(
             request.current(),
             Err(DispatchBoundaryError::IdentityMismatch)
+        );
+    }
+
+    #[test]
+    fn authenticated_preparation_withholds_catalogue_responses() {
+        let now = unix_now().unwrap();
+        let key = ConnectorKey::parse("app", "tenant", "client").unwrap();
+        let mut directory = ConnectorDirectory::new(8).unwrap();
+        directory
+            .register(key.clone(), Direction::Inbound, 2, now + 60, 1, now)
+            .unwrap();
+        let session = directory.open_session(&key, 2, now + 60, now).unwrap();
+        let catalogue =
+            ConnectorCatalogue::stage(&mut directory, &key, &session, now, 1, vec![]).unwrap();
+        let directory = Mutex::new(directory);
+        let revoked = Arc::new(AtomicBool::new(false));
+        let verifier = ArcumAuthMcpAuthenticator::new_for_mcp(
+            FixtureVerifier(Arc::clone(&revoked)),
+            "auth",
+            "mcp",
+            60,
+        )
+        .unwrap();
+        let mut credentials = FixtureCredentials(2);
+        let mut request = ArcumConnectorPrincipal::new(&verifier, b"fixture", &mut credentials);
+        let payload = serde_json::to_vec(&serde_json::json!({
+            "jsonrpc": "2.0", "id": 1, "method": "tools/list",
+            "params": {"_meta": {
+                "io.modelcontextprotocol/protocolVersion": amf_core::mcp_gateway::MCP_PROTOCOL_VERSION,
+                "io.modelcontextprotocol/clientCapabilities": {}
+            }}
+        })).unwrap();
+        assert_eq!(
+            discover_authenticated_tools(
+                &directory,
+                &catalogue,
+                &key,
+                &session,
+                &mut request,
+                &payload
+            ),
+            Err(PrepareCallError::Boundary(
+                DispatchBoundaryError::IdentityMismatch
+            )),
+        );
+        let mut reader = ReadOnlyPrincipal;
+        assert_eq!(
+            discover_authenticated_tools(
+                &directory,
+                &catalogue,
+                &key,
+                &session,
+                &mut reader,
+                &payload
+            )
+            .unwrap()["result"]["tools"],
+            serde_json::json!([]),
+        );
+        assert_eq!(
+            prepare_authenticated_call(
+                &directory,
+                &catalogue,
+                &key,
+                &session,
+                &mut reader,
+                &payload
+            ),
+            Err(PrepareCallError::Boundary(
+                DispatchBoundaryError::IdentityMismatch
+            )),
+        );
+        assert_eq!(
+            prepare_authenticated_call(
+                &directory,
+                &catalogue,
+                &key,
+                &session,
+                &mut request,
+                &payload
+            ),
+            Err(PrepareCallError::ExpectedToolCall)
+        );
+        revoked.store(true, Ordering::Relaxed);
+        assert_eq!(
+            prepare_authenticated_call(
+                &directory,
+                &catalogue,
+                &key,
+                &session,
+                &mut request,
+                &payload
+            ),
+            Err(PrepareCallError::Boundary(
+                DispatchBoundaryError::IdentityMismatch
+            ))
         );
     }
 

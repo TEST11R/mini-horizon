@@ -111,6 +111,21 @@
       "environment": "isolated Linux sandbox; fixture verifier, independent live Auth qualification remains separate",
       "source_base": "801505e01398d3233748f4f21732c4175ec40907",
       "source_revision": "4bfc8ae84aa85adb7d3f4680e16bde91a2731a4e"
+    },
+    {
+      "id": "MH-F01",
+      "work": "Authenticated discovery requires its own read scope; inbound call preparation rejects read-only and revoked identities and withholds catalogue responses",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-sdk",
+        "authenticated_preparation_withholds_catalogue_responses"
+      ],
+      "source_base": "01d1a3502d9eceb73793bf18472df9ccdabae1bc",
+      "status": "pending",
+      "environment": "isolated Linux sandbox"
     }
   ],
   "source_revision": "26b535917fa22733aa8db98d07b29d19a64f99f8",

@@ -29,3 +29,5 @@ Catalogue staging applies the existing 256-tool cap before canonical AMF validat
 ## Arcum Auth principal composition
 
 `ArcumConnectorPrincipal` composes the pinned AMF Arcum Auth authenticator with a deployment-owned lookup of the credential revision bound to the verified token. Each dispatch boundary lookup authenticates the bearer again. Invalid tokens and missing or zero revisions fail closed. A deployment must supply the independent Arcum Auth verifier and exact token-to-revision binding. No Auth endpoint, network listener or Guard replacement is introduced by the adapter.
+
+Inbound tool-call preparation can use the same authenticated connector boundary as guarded dispatch. It checks the current identity, tool-call scope, credential revision and inbound session before passing bytes to the canonical AMF gateway. The result is an inert prepared call. This entrypoint withholds discovery responses. The separate discovery entrypoint uses the canonical strict parser and requires AMF’s tools read scope for server discovery and tool listing.
