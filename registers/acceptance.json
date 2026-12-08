@@ -1,5 +1,5 @@
 {
-  "checkpoint": "CP-007",
+  "checkpoint": "CP-008",
   "section": 17,
   "name": "two-host end-to-end acceptance",
   "satisfied": false,
@@ -39,16 +39,18 @@
     "a separate horizon-mcp process completed hybrid TLS, then tools/list, rejected a bad token and an expired token, returned an inert tools/call, and denied the replay. Cleartext was not accepted. One host.",
     "aws-lc ML-DSA-65 signed a release artifact; a tampered signature and a mismatched digest were rejected; install wrote the bytes and rollback restored the previous artifact",
     "one loopback QUIC connection completed a ping and two bidirectional streams with X25519MLKEM768 and AES-256-GCM. QUIC Initial packets used AES-128-GCM only as the RFC 9001 protector. A classical X25519 client was rejected. Not canonical ANP. Not two hosts.",
-    "one separate ssdb process accepted one AMF grant, one authorize, and a replay denial. After a clean stop and start the same nonce was still denied. The engine was not qualified. Not crash recovery.",
-    "two inbound clients and two outbound endpoints were saved without raw bearer tokens and loaded after that engine process was stopped and started"
+    "one separate ssdb process accepted one AMF grant, one authorize, and a replay denial. After a clean stop and start the same nonce was still denied. The engine was not qualified.",
+    "after authorize returned, that ssdb process was killed with SIGKILL and started again. The same nonce was still denied. One inbound client and one outbound endpoint saved before the kill were loaded, and the row did not contain the raw bearer. Not a torn write. Not an engine qualification.",
+    "two inbound clients and two outbound endpoints were saved without raw bearer tokens and loaded after that engine process was stopped and started",
+    "horizon-mcp tls-serve-store was killed after an inert tools/call. A new process on the same connection file listed tools and denied the same nonce as a replay. Cleartext was not accepted. One host. Not remote execution."
   ],
   "not_demonstrated": [
     "hybrid transport replacing the laboratory listener and canonical ANP",
     "ML-DSA-65 as a TLS identity",
     "canonical ANP data plane",
     "ZERO execution",
-    "SSDB crash recovery, audit capacity, and multi-host durability",
-    "M14 horizon-mcp process restart and qualified remote filesystem or command execution",
+    "SSDB torn in-flight commits, audit capacity, and multi-host durability",
+    "qualified remote filesystem or command execution",
     "Arcum Terminal V4",
     "two independent hosts",
     "OS installer or a published signed release"

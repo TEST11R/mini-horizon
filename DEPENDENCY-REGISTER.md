@@ -1,6 +1,6 @@
 # Dependency register
 
-CP-007 direct dependencies. Transitive crates are locked in `Cargo.lock`.
+CP-008 direct dependencies. Transitive crates are locked in `Cargo.lock`. No new crate was added. `horizon-mcp` now calls `amf-storage` and `amf-contracts`, which were already pinned.
 
 | Crate | Source | Role | Patch | Crypto | Decision |
 | --- | --- | --- | --- | --- | --- |

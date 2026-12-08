@@ -1,7 +1,7 @@
 # Developer reference
 
 Rust edition 2021. `unsafe_code` is forbidden. Clippy `all` is denied.
-Minimum `rust-version` is 1.88. CP-007 was built with 1.99 on Linux x86_64.
+Minimum `rust-version` is 1.88. CP-008 was built with 1.99 on Linux x86_64.
 `mh-hybrid` needs CMake because `aws-lc-rs` builds aws-lc.
 
 ## Public entry points
@@ -12,6 +12,8 @@ Minimum `rust-version` is 1.88. CP-007 was built with 1.99 on Linux x86_64.
 | `mh_hybrid::quic_laboratory_configs` | rustls configs for laboratory QUIC. Not ANP. |
 | `mh_quic::exchange_ping` | One loopback QUIC ping. Classical client is rejected. |
 | `mh_mcp::ConnectorManager::save_registry` | AMF `KvStore` snapshot. Raw bearer tokens are not written. |
+| `mh_mcp::ConnectorManager::registry_empty` | True only when no inbound or outbound row is loaded. |
+| `horizon-mcp tls-serve-store` | Reloads that snapshot and the grant table. Still inert. Still loopback. |
 | `mh_ssdb::claim` | Still `EngineNotQualified`. |
 | `horizon-mcp tls-serve` | Loopback hybrid MCP fixture. Public test token. Inert calls. |
 | `mh_release::ReleaseSigner` | aws-lc ML-DSA-65. Not a TLS identity. |

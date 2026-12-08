@@ -1,36 +1,30 @@
 # Latest checkpoint
 
-**CP-007** — 2026-12-08
+**CP-008** — 2026-12-08
 
 Laboratory composition runtime on Linux x86_64. Not qualified. Not production.
 
 ## Evidence
 
 `sh scripts/verify.sh` is the local gate. The test run for this checkpoint is
-`evidence/CP-007-test.txt`. Earlier evidence stays in `evidence/`.
+`evidence/CP-008-test.txt`. Earlier evidence stays in `evidence/`.
 The live SSDB cases ran only because `MH_SSDB_BIN` pointed at a local `ssdb`
 binary from `ssdb-grid` `eecb1b9`. Without that variable those tests do not
 claim a live engine.
 
-## Laboratory QUIC
+## Process kill after a returned call
 
-`mh-quic` opened one loopback connection. The handshake provider is the same
-rustls 0.23.46 / aws-lc profile as `mh-hybrid`: `X25519MLKEM768` and
-`TLS13_AES_256_GCM_SHA384` only. QUIC Initial packets used AES-128-GCM because
-RFC 9001 requires that suite. It was not offered for the handshake. A ping and
-two bidirectional streams stayed on their own streams. A classical X25519
-client was rejected. This is not canonical ANP. `ANP_READY` stays false.
+`tls-serve-store` loads the connector registry and the AMF grant table from
+one connection file. A process was killed with SIGKILL after an inert
+`tools/call` returned. A new process on that same file still answered
+`tools/list` and denied the same nonce. Cleartext was not accepted. This is
+one host. Tool calls stay inert.
 
-## One SSDB process
-
-A separate `ssdb` process accepted one AMF grant, one authorize, and a replay
-denial. After a clean stop and start, that same nonce was still denied. A
-second table stored two inbound clients and two outbound endpoints. A new
-`ConnectorManager` loaded them only after the engine process had been stopped
-and started again. Raw bearer tokens were not written. The enrollment used a
-wide row range and a larger wake budget so AMF's random row identifiers and
-per-call wakes were allowed. `mh_ssdb::claim()` is still
-`EngineNotQualified`. No crash recovery was run.
+Separately, after `authorize` returned, the `ssdb` process itself was killed
+with SIGKILL and started again. The nonce stayed denied. One inbound client
+and one outbound endpoint written before that kill were loaded. The stored
+row did not contain the raw bearer. `mh_ssdb::claim()` is still
+`EngineNotQualified`. No torn in-flight commit was attempted.
 
 ## Still closed
 
@@ -45,5 +39,5 @@ ZERO is not open. Terminal V4 is not imported.
 
 1. Do not open ZERO execution until `arcum-zero` records a PASS.
 2. Two independently configured hosts. One machine does not satisfy section 17.
-3. SSDB crash recovery. A clean stop and start kept one consumed nonce and one
-   connector snapshot. That is not a crash, and it is not an engine qualification.
+3. A kill during an in-flight SSDB commit. Killing a process after the call
+   has returned is not a torn-write test, and it is not an engine qualification.

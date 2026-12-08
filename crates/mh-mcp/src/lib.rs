@@ -154,6 +154,10 @@ impl ConnectorManager {
             .is_some_and(|id| self.outbounds.contains_key(&id))
     }
 
+    pub fn registry_empty(&self) -> bool {
+        self.inbounds.is_empty() && self.outbounds.is_empty()
+    }
+
     pub fn register_inbound(&mut self, reg: RegisterInbound) -> Result<(), McpError> {
         let bearer = sha256_digest(reg.token.as_bytes());
         if !self.bearers.insert(bearer.clone()) {

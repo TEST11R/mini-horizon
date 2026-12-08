@@ -4,8 +4,23 @@ Native Rust composition runtime for application relays, sessions and
 destination authorization. Central Horizon is the optional control plane.
 Mini Horizon is the application-native engine.
 
-Checkpoint **CP-007** is a laboratory build. It is not production-approved
+Checkpoint **CP-008** is a laboratory build. It is not production-approved
 and it does not satisfy the two-host acceptance gate.
+
+## What is real in CP-008
+
+CP-007 remains, plus:
+
+- `horizon-mcp tls-serve-store` keeps the connector registry and the AMF
+  grant in one connection file. The process was killed with SIGKILL after an
+  inert `tools/call`. A new process answered `tools/list` and denied the same
+  nonce. Cleartext was not accepted. This is one host. The call does not
+  execute.
+- The `ssdb` process was killed with SIGKILL after `authorize` returned, then
+  started again. The nonce was still denied. One inbound client and one
+  outbound endpoint saved before the kill were loaded, and the row did not
+  contain the raw bearer. `mh_ssdb::claim()` remains `EngineNotQualified`.
+  This is not a torn in-flight commit.
 
 ## What is real in CP-007
 

@@ -7,7 +7,9 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+amf-contracts = { workspace = true }
 amf-guard = { workspace = true }
+amf-storage = { workspace = true }
 mh-amf.workspace = true
 mh-hybrid.workspace = true
 mh-mcp.workspace = true

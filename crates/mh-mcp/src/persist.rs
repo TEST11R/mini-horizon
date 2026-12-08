@@ -2,8 +2,9 @@
 //!
 //! Rows live in whatever table the caller opened. The SSDB engine is not
 //! linked. Bearer tokens are stored only as the digest already kept in
-//! memory. A batch larger than AMF's 16-mutation limit is split, so this
-//! snapshot is not a crash-recovery claim.
+//! memory. A batch larger than AMF's 16-mutation limit is split, so one
+//! snapshot is not a crash-atomic multi-batch commit. A process kill after
+//! a completed snapshot is a separate probe and is not an engine qualification.
 
 use std::collections::{BTreeMap, BTreeSet};
 

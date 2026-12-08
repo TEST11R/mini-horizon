@@ -1,10 +1,10 @@
 # Architecture
 
-CP-007 status: composition runtime, laboratory link, laboratory QUIC, hybrid
-TLS used by horizon-mcp, one optional SSDB process, ML-DSA-65 release
-signatures, loopback inspection, and an authenticated sidecar socket. Not a
-qualified network plane. Canonical ANP is linked and its release gate is
-closed, so no ANP transport is open.
+CP-008 status: composition runtime, laboratory link, laboratory QUIC, hybrid
+TLS used by horizon-mcp, one optional SSDB process that was killed after a
+returned call, ML-DSA-65 release signatures, loopback inspection, and an
+authenticated sidecar socket. Not a qualified network plane. Canonical ANP
+is linked and its release gate is closed, so no ANP transport is open.
 
 ```text
 application
@@ -23,7 +23,7 @@ mh-sdk  (embedded / sidecar / federated mode flag)
     +-- mh-sidecar   authenticated loopback; execute opcode refused
     +-- mh-effect    filesystem and command stay closed
     +-- mh-amf       calls AMF DurableGuard and ServiceCatalogue
-    +-- mh-mcp       in-process connectors; optional SSDB snapshot; remote bind refused
+    +-- mh-mcp       in-process connectors; optional SSDB snapshot; horizon-mcp can reload it; remote bind refused
     +-- mh-link      laboratory TCP only, explicit permit, logical streams
     +-- mh-release   aws-lc ML-DSA-65 artifacts; unsigned manifests still rejected
     +-- mh-host      section 17 helper stays false

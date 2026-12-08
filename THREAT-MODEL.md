@@ -22,8 +22,8 @@ network.
   admin plane.
 - Side-channel resistance of a handshake that does not exist here.
 - ZERO syscall mediation.
-- SSDB crash recovery. One live grant and one connector snapshot are not a
-  durability claim.
+- SSDB durability. A SIGKILL after a returned call kept one nonce and one
+  small snapshot. That is not a torn-write test and not a durability claim.
 - Software-update authenticity. No release is signed.
 
 ## Assumptions

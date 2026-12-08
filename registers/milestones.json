@@ -1,5 +1,5 @@
 {
-  "checkpoint": "CP-007",
+  "checkpoint": "CP-008",
   "qualified": false,
   "production_approved": false,
   "two_host_acceptance": false,
@@ -38,7 +38,7 @@
       "name": "AMF guard on the remote path",
       "status": "tested",
       "qualified": false,
-      "notes": "DurableGuard on MemoryKvStore covers replay, cross-tenant denial, revocation and catalogue-is-not-a-grant. CP-007 also inserted one grant into a separate ssdb process, authorized it, denied the replay, and denied it again after that process was stopped and started. Not a remote path and not an engine qualification."
+      "notes": "DurableGuard on MemoryKvStore covers replay, cross-tenant denial, revocation and catalogue-is-not-a-grant. CP-007 inserted one grant into a separate ssdb process, authorized it, denied the replay, and denied it again after a clean stop and start. CP-008 killed that process with SIGKILL after authorize had returned; the nonce was still denied. Not a remote path, not a torn write, and not an engine qualification."
     },
     {
       "id": "M05",
@@ -80,7 +80,7 @@
       "name": "Live SSDB persistence",
       "status": "tested",
       "qualified": false,
-      "notes": "One grant was inserted, authorized, and denied on replay through a separate ssdb process. After a clean stop and start, the same nonce was still denied. The client is AMF's vendored libssdb. The engine binary was ssdb-grid eecb1b9, whose client.rs matched that vendor byte for byte. The enrollment widened the row range and the wake budget so AMF's random row ids and per-call wakes were accepted. That is not crash recovery, not a conflict suite, not multi-host, and not an engine qualification. open_ssdb still fails closed without a connection file. No second database was added."
+      "notes": "One grant was inserted, authorized, and denied on replay through a separate ssdb process. After a clean stop and start, the same nonce was still denied. CP-008 killed the process with SIGKILL after authorize had returned and the nonce was still denied. One inbound client and one outbound endpoint saved before that kill were loaded, and the row did not contain the raw bearer. The client is AMF's vendored libssdb. The engine binary was ssdb-grid eecb1b9, whose client.rs matched that vendor byte for byte. The enrollment widened the row range and the wake budget so AMF's random row ids and per-call wakes were accepted. That is not a torn in-flight commit, not a conflict suite, not multi-host, and not an engine qualification. open_ssdb still fails closed without a connection file. No second database was added."
     },
     {
       "id": "M11",
@@ -108,7 +108,7 @@
       "name": "Reusable multi-MCP connector manager (AMF integration)",
       "status": "partial",
       "qualified": false,
-      "notes": "In-process connector manager remains tested. horizon-mcp is a separate process: hybrid TLS, pinned certificate, tools/list, a bad token, an expired token, an inert tools/call, then AMF replay. CP-007 saved two inbound clients and two outbound endpoints through AMF KvStore, stopped the ssdb process, started it again, and loaded them into a new manager. Raw bearer tokens were not stored. Cleartext bytes are not accepted as MCP. bind_remote_mcp still refuses a boolean TLS claim. Not a horizon-mcp process restart. Not ANP or ZERO execution. Not two hosts. Tool calls stay inert.",
+      "notes": "In-process connector manager remains tested. horizon-mcp is a separate process: hybrid TLS, pinned certificate, tools/list, a bad token, an expired token, an inert tools/call, then AMF replay. CP-007 saved two inbound clients and two outbound endpoints through AMF KvStore, stopped the ssdb process, started it again, and loaded them into a new manager. CP-008 started horizon-mcp with tls-serve-store, killed that process after an inert call, and started a new process on the same connection file. tools/list still returned discovery and the same nonce was a replay. Raw bearer tokens were not stored. Cleartext bytes are not accepted as MCP. bind_remote_mcp still refuses a boolean TLS claim. Not ANP or ZERO execution. Not two hosts. Tool calls stay inert. Not a qualified remote filesystem or command.",
       "requirements": [
         "Multiple simultaneous independently authenticated inbound MCP clients, including unknown conforming clients; one shared gateway may serve many independent connector identities.",
         "Register multiple independent outbound MCP server instances, including user-provided conforming endpoints; support protocol negotiation, discovery and explicit approval without hardcoded providers. Bound network destinations and untrusted metadata; never execute discovered tools merely because they are advertised.",

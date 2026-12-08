@@ -467,7 +467,9 @@ dependencies = [
 name = "horizon-mcp"
 version = "0.1.0"
 dependencies = [
+ "amf-contracts",
  "amf-guard",
+ "amf-storage",
  "mh-amf",
  "mh-hybrid",
  "mh-mcp",

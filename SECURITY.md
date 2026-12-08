@@ -7,14 +7,15 @@ issue containing a working bypass of Guard, relay trust, or session fencing.
 
 ## Current security state
 
-CP-007 is a laboratory checkpoint.
+CP-008 is a laboratory checkpoint.
 
 - No production cryptography is implemented in this repository.
 - Laboratory QUIC and the hybrid TCP session use rustls and aws-lc. aws-lc
   contains C and assembly. QUIC Initial packets use AES-128-GCM as required
   by RFC 9001. That suite is not offered in the handshake. This is not ANP.
-- One optional SSDB process was probed. That probe is not an engine
-  qualification and not a crash-recovery claim.
+- One optional SSDB process was probed, including a SIGKILL after a call
+  had returned. That probe is not an engine qualification and not a
+  torn-write claim.
 - The laboratory peer is cleartext. `LaboratoryPermit` is the only gate, and
   it is an API token in the type system, not a credential.
 - The inspection API refuses a non-loopback bind and still accepts any local

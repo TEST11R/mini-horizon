@@ -1,5 +1,23 @@
 # Changelog
 
+## CP-008 — 2026-12-08
+
+### Added
+
+- `horizon-mcp tls-serve-store`: the registry and the AMF grant live in one
+  SSDB connection file. The process was killed after an inert `tools/call`.
+  A new process listed tools and denied that nonce. Cleartext is not
+  accepted. One host. Calls stay inert.
+- SIGKILL of the `ssdb` process after `authorize` returned. The nonce was
+  still denied. One connector snapshot written before the kill was loaded
+  without the raw bearer. Not a torn write. The engine is not qualified.
+  `Runtime::production()` stays refused.
+
+### Not included
+
+- ZERO execution, canonical ANP transport, two hosts, Terminal V4, a kill
+  during an in-flight commit, an OS installer.
+
 ## CP-007 — 2026-12-08
 
 ### Added
