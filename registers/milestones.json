@@ -78,9 +78,9 @@
     {
       "id": "M10",
       "name": "Live SSDB persistence",
-      "status": "not-implemented",
+      "status": "partial",
       "qualified": false,
-      "notes": "open_ssdb fails closed without a connection file. No second database was added. Engine qualification was not run."
+      "notes": "open_ssdb fails closed without a connection file. No second database was added. Engine qualification was not run. A scoped, compare-and-store registration metadata adapter uses canonical AMF SSDB client tables. Runtime integration, service restart and native qualification remain open."
     },
     {
       "id": "M11",

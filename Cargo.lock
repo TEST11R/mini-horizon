@@ -635,7 +635,10 @@ dependencies = [
 name = "mh-ssdb"
 version = "0.1.0"
 dependencies = [
+ "amf-storage",
  "mh-contracts",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -66,3 +66,5 @@ sh scripts/verify.sh
 ```
 
 The laboratory installer verifies the signature before reserving a staging directory and writing the candidate. It synchronizes candidate bytes before publishing with a rename. Apply and rollback reserve the same staging directory, and an interrupted run leaving that directory behind blocks subsequent writes. The lab root is operator-owned. Production installation and crash recovery remain pending.
+
+The `mh_ssdb::connector_registry` adapter stores registration metadata through canonical AMF SSDB against a provisioned table. Keys include the application, tenant and connector. Updates require the exact prior revision and compare the original row bytes atomically. The caller supplies authorization separately. Records carry no bearer secret, executable approval or active session. The SDK still uses its existing in-memory directory, and native persistence qualification remains open.

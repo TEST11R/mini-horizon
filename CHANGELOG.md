@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a scoped connector registration metadata adapter backed by canonical AMF SSDB.
+
 - Stage and synchronize verified laboratory release artifacts before publishing.
 
 ## CP-006 — 2026-12-08

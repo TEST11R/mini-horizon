@@ -210,6 +210,27 @@
       "status": "pending",
       "environment": "isolated Linux sandbox",
       "source_revision": "22eab3e6aae790c858cf62f8d253de4ef7f15398"
+    },
+    {
+      "id": "MH-S01",
+      "work": "Check scoped registration, stale CAS and credential revision regression through the AMF memory fixture",
+      "status": "pending",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-ssdb",
+        "registration_is_scoped_and_rejects_stale_updates"
+      ],
+      "environment": "isolated Linux sandbox"
+    },
+    {
+      "id": "MH-S02",
+      "work": "Qualify registry on native SSDB: reopen after service restart, exercise concurrent writers and reconcile an indeterminate update",
+      "status": "pending",
+      "requires": "A disposable SSDB revision compatible with the pinned AMF client, a bound table and a live integration fixture",
+      "environment": "isolated native Linux sandbox"
     }
   ],
   "source_revision": "26b535917fa22733aa8db98d07b29d19a64f99f8",

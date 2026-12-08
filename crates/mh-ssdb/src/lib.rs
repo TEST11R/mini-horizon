@@ -6,6 +6,8 @@
 //! client lives in `TEST11R/ssdb-grid` and is reached through AMF's
 //! `amf-storage` adapter, not by embedding a second database.
 
+pub mod connector_registry;
+
 pub const SSDB_REPOSITORY: &str = "https://github.com/TEST11R/ssdb-grid";
 pub const SSDB_COMMIT: &str = "02d5c72a74cc2d9440f143fc75207560eaa8e07b";
 

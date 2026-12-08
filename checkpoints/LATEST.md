@@ -42,3 +42,5 @@ Naming the hybrid profile still returns `HybridUnwired`.
 ## CP-006 and scoped SDK reconciliation
 
 The CP-006 external client and release evidence applies to its original source revision. The separate scoped SDK branch adds canonical AMF dispatch, fresh disclosure and bounded outbound discovery on provisioned local streams. The merged source requires its own qualification. The production and two-host gates remain open.
+
+A native SSDB connector-registration metadata adapter is available for separately provisioned tables. Runtime registration, live restart and concurrent-write qualification remain open.
