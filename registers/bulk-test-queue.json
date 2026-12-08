@@ -193,7 +193,8 @@
       ],
       "source_base": "424caf5",
       "status": "pending",
-      "environment": "isolated local Linux sandbox"
+      "environment": "isolated local Linux sandbox",
+      "source_revision": "4ca47f8693d10dbd43f00c9f783ad6b51a98bed7"
     }
   ],
   "source_revision": "26b535917fa22733aa8db98d07b29d19a64f99f8",
@@ -357,6 +358,48 @@
       "exit": 0,
       "log": "/workspace/scratch/mini-horizon-discovery-disclosure-build.log",
       "log_sha256": "54de58733fc121901fc97d618deeaf3bb0deb0925e0ecdfeb913302a3996fda8"
+    },
+    {
+      "ids": [
+        "MH-P04"
+      ],
+      "source_revision": "4ca47f8693d10dbd43f00c9f783ad6b51a98bed7",
+      "scope": "Linux sandbox compilation only. Qualification suites were not executed.",
+      "source_provenance": "AMF and anp-core compile inputs verified against their pinned Git tree blob hashes. Cargo directory sources normalize the upstream workspace manifests.",
+      "command": [
+        "cargo",
+        "+1.89.0",
+        "--config",
+        "/workspace/scratch/mini-horizon-cp006-source.toml",
+        "build",
+        "--locked",
+        "--workspace"
+      ],
+      "exit": 0,
+      "log": "/workspace/scratch/mini-horizon-dec08-build.log",
+      "log_sha256": "6e08407c9bc84e2f05d0d8977e101bda0d221ebee1068382bc3ab8fb840ed4e9"
+    },
+    {
+      "ids": [
+        "MH-P04"
+      ],
+      "source_revision": "4ca47f8693d10dbd43f00c9f783ad6b51a98bed7",
+      "scope": "Linux sandbox compilation only. Qualification suites were not executed.",
+      "source_provenance": "AMF and anp-core compile inputs verified against their pinned Git tree blob hashes. Cargo directory sources normalize the upstream workspace manifests.",
+      "command": [
+        "cargo",
+        "+1.89.0",
+        "--config",
+        "/workspace/scratch/mini-horizon-cp006-source.toml",
+        "check",
+        "--locked",
+        "--workspace",
+        "--offline",
+        "--all-targets"
+      ],
+      "exit": 0,
+      "log": "/workspace/scratch/mini-horizon-dec08-check.log",
+      "log_sha256": "00050d97c0c35c0617f5c15299349cb5d9120dc0f69d8268a67422bcd10114c1"
     }
   ],
   "local_environment": {
