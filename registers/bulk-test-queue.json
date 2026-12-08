@@ -598,6 +598,19 @@
       "exit": 0,
       "log": "/workspace/scratch/mini-horizon-unified-baseline-build.log",
       "log_sha256": "2a82e28984333aacaba40431496fb799a6ad29c17f415a70ad819bb47b7209e2"
+    },
+    {
+      "ids": [
+        "MH-U01"
+      ],
+      "source_revision": "ebd288bd1710b8dbaea4fd5284a6e62f1abeb928",
+      "scope": "Local one-host QUIC and AMF memory-backed registration checks. Three tests passed. Live native SSDB and canonical ANP remain open.",
+      "commands": [
+        "cargo +1.89.0 --config /workspace/scratch/mini-horizon-cp006-source.toml test --locked --offline -p mh-quic -p mh-ssdb"
+      ],
+      "exit": 0,
+      "log": "/workspace/scratch/horizon-quic-ssdb.log",
+      "log_sha256": "e46e4768e2776348fd14362901b0592a9c3a10107978c6b59d0852fa0a3bcdf5"
     }
   ],
   "local_environment": {
