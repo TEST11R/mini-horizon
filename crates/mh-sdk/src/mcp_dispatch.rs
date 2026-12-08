@@ -12,6 +12,8 @@ use amf_core::mcp_http_server::{
     McpHttpAuthenticationError, McpHttpAuthenticator, McpHttpCancellation, McpHttpPrincipal,
     McpHttpToolExecutor,
 };
+use mh_contracts::BoundedName;
+use mh_ssdb::connector_registry::ConnectorRegistry;
 use serde_json::Value;
 
 use crate::mcp_connectors::{ConnectorDirectory, ConnectorKey, Direction, Session};
@@ -39,6 +41,50 @@ pub trait CurrentPrincipal {
 /// A lookup of only the connector's latest revision can accept a rotated token.
 pub trait ConnectorCredentialAuthority {
     fn revision_for(&mut self, principal: &McpHttpPrincipal) -> Result<u64, DispatchBoundaryError>;
+}
+
+/// An explicitly selected inbound authority adapter. The token's revision
+/// still comes from its issuer-side binding. The SSDB registration is an
+/// additional current restriction and is consulted on every lookup.
+pub struct RegisteredCredentialAuthority<'a> {
+    registry: &'a ConnectorRegistry,
+    token_binding: &'a mut dyn ConnectorCredentialAuthority,
+}
+
+impl<'a> RegisteredCredentialAuthority<'a> {
+    pub fn new(
+        registry: &'a ConnectorRegistry,
+        token_binding: &'a mut dyn ConnectorCredentialAuthority,
+    ) -> Self {
+        Self {
+            registry,
+            token_binding,
+        }
+    }
+}
+
+impl ConnectorCredentialAuthority for RegisteredCredentialAuthority<'_> {
+    fn revision_for(&mut self, principal: &McpHttpPrincipal) -> Result<u64, DispatchBoundaryError> {
+        if !self
+            .registry
+            .matches_scope(&principal.app_router_id, &principal.tenant_id)
+        {
+            return Err(DispatchBoundaryError::IdentityMismatch);
+        }
+        let connector = BoundedName::parse(principal.caller_id.as_str())
+            .map_err(|_| DispatchBoundaryError::IdentityMismatch)?;
+        let version = self.token_binding.revision_for(principal)?;
+        let record = self
+            .registry
+            .get(&connector)
+            .map_err(|_| DispatchBoundaryError::AuthorityUnavailable)?
+            .ok_or(DispatchBoundaryError::LifecycleDenied)?;
+        if !record.enabled || record.endpoint_ref.is_some() || record.credential_revision != version
+        {
+            return Err(DispatchBoundaryError::LifecycleDenied);
+        }
+        Ok(version)
+    }
 }
 
 /// Request-scoped composition with the canonical AMF Arcum Auth adapter.

@@ -35,6 +35,10 @@ pub struct ConnectorRegistry {
 }
 
 impl ConnectorRegistry {
+    pub fn matches_scope(&self, application: &str, tenant: &str) -> bool {
+        self.application.as_str() == application && self.tenant.as_str() == tenant
+    }
+
     pub fn open(
         connection_file: impl AsRef<Path>,
         table: &str,

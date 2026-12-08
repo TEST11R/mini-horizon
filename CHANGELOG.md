@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add opt-in inbound credential checks against scoped native SSDB registrations.
+
 - Add a scoped connector registration metadata adapter backed by canonical AMF SSDB.
 
 - Stage and synchronize verified laboratory release artifacts before publishing.
