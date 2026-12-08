@@ -1,36 +1,40 @@
 # Latest checkpoint
 
-**CP-005** — 2026-12-07
+**CP-006** — 2026-12-08
 
 Laboratory composition runtime on Linux x86_64. Not qualified. Not production.
 
 ## Evidence
 
 `sh scripts/verify.sh` is the local gate. The test run for this checkpoint is
-`evidence/CP-005-test.txt` after that script is run. Earlier evidence stays
-in `evidence/`.
+`evidence/CP-006-test.txt`. Earlier evidence stays in `evidence/`.
 
-## Hybrid handshake
+## External MCP over hybrid TLS
 
-`mh-hybrid` completed one loopback TLS 1.3 session with rustls 0.23.46 and
-aws-lc. The only key-exchange group offered was `X25519MLKEM768`. The only
-cipher suite offered was `TLS13_AES_256_GCM_SHA384`. A client limited to
-classical `X25519` was rejected.
+`horizon-mcp` is a second process. The listener is rustls 0.23.46 / aws-lc,
+`X25519MLKEM768` and `TLS13_AES_256_GCM_SHA384` only. The client pins the
+laboratory certificate. The test covered `tools/list`, a bad token, an expired
+token, an inert `tools/call`, and the AMF replay of that call. Cleartext input
+was not accepted as MCP. The tool did not execute.
 
-This is not the Mini Horizon session plane. `anp-core` at `d1d754c1` is
-linked. `ReleaseGate::ANP_READY` is false, so no ANP transport is started.
-`negotiate` still returns `HybridUnwired` when a caller only names the hybrid
-profile. `Runtime::production()` is still refused.
+## ML-DSA-65 releases
 
-aws-lc contains C and assembly. The build needs CMake.
+`mh-release` signs with aws-lc `ML_DSA_65`. Verification rejects a flipped
+signature byte and a different artifact. `LaboratoryInstall` writes only after
+verification and rollback restores the previous bytes. Unsigned manifests are
+still rejected. This is not an operating-system installer.
 
 ## Still closed
 
 Section 17 two-host acceptance is `"satisfied": false`.
 Nothing in `registers/milestones.json` has `qualified: true`.
+`Runtime::production()` is still refused.
+`ReleaseGate::ANP_READY` is false. No ANP transport is started.
+Naming the hybrid profile still returns `HybridUnwired`.
 
 ## Next gap, in order
 
-1. Keep ANP closed until `ReleaseGate::ANP_READY` is actually flipped upstream.
-2. Persist the connector registry through a real SSDB engine.
-3. Only then attempt two independently configured hosts and an external MCP client.
+1. Persist the connector registry through a real SSDB engine that matches the
+   vendored AMF `libssdb` client.
+2. Do not open ZERO execution until `arcum-zero` records a PASS.
+3. Two independently configured hosts. One machine does not satisfy section 17.

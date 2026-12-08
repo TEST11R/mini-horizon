@@ -1,7 +1,7 @@
 # Developer reference
 
 Rust edition 2021. `unsafe_code` is forbidden. Clippy `all` is denied.
-Minimum `rust-version` is 1.88. CP-005 was built with 1.99 on Linux x86_64.
+Minimum `rust-version` is 1.88. CP-006 was built with 1.99 on Linux x86_64.
 `mh-hybrid` needs CMake because `aws-lc-rs` builds aws-lc.
 
 ## Public entry points
@@ -9,7 +9,9 @@ Minimum `rust-version` is 1.88. CP-005 was built with 1.99 on Linux x86_64.
 | Item | Behavior |
 | --- | --- |
 | `mh_profile::negotiate` | Returns `LaboratoryLoopback` only for an explicit laboratory policy. Mandatory hybrid returns `DowngradeRejected` or `HybridUnwired`. |
-| `mh_hybrid::establish_loopback` | One rustls/aws-lc TLS 1.3 session, `X25519MLKEM768` and AES-256-GCM only. Not ANP. |
+| `mh_hybrid::connect_pinned` | Client side of the same hybrid session, certificate pinned. |
+| `horizon-mcp tls-serve` | Loopback hybrid MCP fixture. Public test token. Inert calls. |
+| `mh_release::ReleaseSigner` | aws-lc ML-DSA-65. Not a TLS identity. |
 | `mh_session::GenerationFence::admit` | Generation `0` is invalid. A lower generation after a higher one is stale. |
 | `mh_session::backoff_delay_ms` | 200 ms base, exponential, capped, deterministic jitter. |
 | `mh_session::OutboundQueue` | Heartbeats dequeue before data. |

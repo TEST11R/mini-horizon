@@ -1,14 +1,14 @@
 # Dependency register
 
-CP-005 direct dependencies. Transitive crates are locked in `Cargo.lock`.
+CP-006 direct dependencies. Transitive crates are locked in `Cargo.lock`.
 
 | Crate | Source | Role | Patch | Crypto | Decision |
 | --- | --- | --- | --- | --- | --- |
 | `rustls` =0.23.46 | crates.io | TLS 1.3 state machine for `mh-hybrid` only | None | No primitives of its own | Adopted, not the ANP plane |
 | `rcgen` =0.13.2 | crates.io | Loopback test certificate | None | Uses aws-lc via feature | Test identity only |
-| `aws-lc-rs` =1.19.0 | crates.io, transitive | `X25519MLKEM768` and AES-256-GCM inside rustls | None | C and assembly in aws-lc | Not pure Rust. Not a homemade combiner |
+| `aws-lc-rs` =1.19.0 | crates.io | ML-DSA-65 release signatures, and the hybrid provider through rustls | None | C and assembly | Adopted. Not a homemade primitive. |
 
-No ML-DSA implementation was added. `anp-core` is linked and its release gate is false. No ANP transport is started.
+No homemade primitive was added. ML-DSA-65 is aws-lc. `anp-core` is linked and its release gate is false. No ANP transport is started.
 No dependency audit tool was run beyond `cargo` resolving the lockfile.
 No advisory database scan is claimed.
 

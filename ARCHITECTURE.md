@@ -1,9 +1,9 @@
 # Architecture
 
-CP-005 status: composition runtime, laboratory link, one-host hybrid
-handshake, loopback inspection, and an authenticated sidecar socket.
-Not a qualified network plane. Canonical ANP is linked and its release
-gate is closed, so no ANP transport is open.
+CP-006 status: composition runtime, laboratory link, hybrid TLS used by
+horizon-mcp, ML-DSA-65 release signatures, loopback inspection, and an
+authenticated sidecar socket. Not a qualified network plane. Canonical ANP
+is linked and its release gate is closed, so no ANP transport is open.
 
 ```text
 application
@@ -12,7 +12,7 @@ application
 mh-sdk  (embedded / sidecar / federated mode flag)
     |
     +-- mh-profile   negotiate; naming hybrid is still HybridUnwired
-    +-- mh-hybrid    rustls/aws-lc loopback only; not the session plane
+    +-- mh-hybrid    rustls/aws-lc; horizon-mcp uses it; not ANP
     +-- mh-session   generation, heartbeat priority, quotas, backoff, reconnect schedule
     +-- mh-relay     enrollment, explicit trust, in-app failover
     +-- mh-agent     credentials and capability intersection
@@ -23,7 +23,7 @@ mh-sdk  (embedded / sidecar / federated mode flag)
     +-- mh-amf       calls AMF DurableGuard and ServiceCatalogue
     +-- mh-mcp       in-process connectors; remote bind refused
     +-- mh-link      laboratory TCP only, explicit permit, logical streams
-    +-- mh-release   unsigned manifests rejected
+    +-- mh-release   aws-lc ML-DSA-65 artifacts; unsigned manifests still rejected
     +-- mh-host      section 17 helper stays false
     +-- mh-product   Terminal V4 attach refused
     |

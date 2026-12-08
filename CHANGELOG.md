@@ -1,5 +1,19 @@
 # Changelog
 
+## CP-006 — 2026-12-08
+
+### Added
+
+- `horizon-mcp`: separate-process MCP over the hybrid TLS session. Discovery,
+  bad token, expired token, inert call, and replay were exercised. Cleartext
+  is not accepted. One host. The call does not execute.
+- `mh-release`: aws-lc ML-DSA-65 artifact signatures, verified install, and
+  rollback. Unsigned manifests stay rejected. Not an OS installer.
+
+### Not included
+
+- Live SSDB, ZERO execution, canonical ANP transport, two hosts, Terminal V4.
+
 ## CP-005 — 2026-12-07
 
 ### Added
