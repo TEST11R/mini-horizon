@@ -195,6 +195,15 @@ impl Reconnect {
         Self { attempt: 0, cap_ms }
     }
 
+    /// Restore bookkeeping. This does not open a socket.
+    pub const fn with_attempt(cap_ms: u64, attempt: u32) -> Self {
+        Self { attempt, cap_ms }
+    }
+
+    pub const fn cap_ms(&self) -> u64 {
+        self.cap_ms
+    }
+
     pub fn next_delay_ms(&mut self, jitter_unit: u16) -> u64 {
         let delay = backoff_delay_ms(self.attempt, self.cap_ms, jitter_unit);
         self.attempt = self.attempt.saturating_add(1);

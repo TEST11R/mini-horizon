@@ -1,9 +1,9 @@
 {
-  "checkpoint": "CP-006",
+  "checkpoint": "CP-009",
   "section": 17,
   "name": "two-host end-to-end acceptance",
   "satisfied": false,
-  "reason": "Only one Linux x86_64 host was available. Two OS processes on 127.0.0.1 demonstrated a laboratory cleartext echo and a replay denial. That is not two independently configured laboratory hosts and it is not hybrid ANP.",
+  "reason": "Two independent hosts demonstrated bounded mutually pinned laboratory QUIC, but canonical ANP, destination execution, integrated authority and the remaining section 17 requirements are unqualified.",
   "demonstrated": [
     "profile negotiation refuses a laboratory or classical downgrade when hybrid is mandatory",
     "naming the hybrid profile does not create a handshake",
@@ -37,19 +37,25 @@
     "one host: rustls 0.23.46 with aws-lc completed TLS 1.3 using only X25519MLKEM768 and AES-256-GCM; a classical X25519 client was rejected. Not the session plane. Not two hosts.",
     "anp-core at d1d754c1 is linked; ReleaseGate::ANP_READY is false; no ANP transport was started",
     "a separate horizon-mcp process completed hybrid TLS, then tools/list, rejected a bad token and an expired token, returned an inert tools/call, and denied the replay. Cleartext was not accepted. One host.",
-    "aws-lc ML-DSA-65 signed a release artifact; a tampered signature and a mismatched digest were rejected; install wrote the bytes and rollback restored the previous artifact"
+    "aws-lc ML-DSA-65 signed a release artifact; a tampered signature and a mismatched digest were rejected; install wrote the bytes and rollback restored the previous artifact",
+    "one loopback QUIC connection completed a ping and two bidirectional streams with X25519MLKEM768 and AES-256-GCM. QUIC Initial packets used AES-128-GCM only as the RFC 9001 protector. A classical X25519 client was rejected. Not canonical ANP. Not two hosts.",
+    "one separate ssdb process accepted one AMF grant, one authorize, and a replay denial. After a clean stop and start the same nonce was still denied. The engine was not qualified.",
+    "after authorize returned, that ssdb process was killed with SIGKILL and started again. The same nonce was still denied. One inbound client and one outbound endpoint saved before the kill were loaded, and the row did not contain the raw bearer. Not a torn write. Not an engine qualification.",
+    "two inbound clients and two outbound endpoints were saved without raw bearer tokens and loaded after that engine process was stopped and started",
+    "horizon-mcp tls-serve-store was killed after an inert tools/call. A new process on the same connection file listed tools and denied the same nonce as a replay. Cleartext was not accepted. One host. Not remote execution.",
+    "while a client was still inside an insert loop, the ssdb process was killed. After restart the already-authorized nonce stayed denied. Each later grant was either absent or a complete one-use row. Not a torn page. Not an engine qualification.",
+    "an in-memory agent audit at capacity refused the next registration and did not revoke the existing agent",
+    "CP-008 branch evidence: srv22075 and srv22073 mutually pinned hybrid QUIC, two inert streams, explicit classical rejection and both wrong-certificate rejections; combined CP-009 tree not rerun."
   ],
   "not_demonstrated": [
-    "QUIC",
     "hybrid transport replacing the laboratory listener and canonical ANP",
     "ML-DSA-65 as a TLS identity",
     "canonical ANP data plane",
-    "live SSDB engine",
     "ZERO execution",
-    "M14 live SSDB registry",
-    "M14 qualified remote filesystem or command execution",
+    "SSDB torn-page injection, audit capacity inside the engine, and multi-host durability",
+    "qualified remote filesystem or command execution",
     "Arcum Terminal V4",
-    "two independent hosts",
+    "complete two-host section 17 operation and authority workflow",
     "OS installer or a published signed release"
   ]
 }

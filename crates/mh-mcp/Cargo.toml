@@ -10,9 +10,11 @@ rust-version.workspace = true
 amf-contracts.workspace = true
 amf-core.workspace = true
 amf-guard.workspace = true
+amf-storage.workspace = true
 mh-amf.workspace = true
 mh-contracts.workspace = true
 mh-session.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 
 [lints]

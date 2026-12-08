@@ -8,6 +8,63 @@
 
 - Stage and synchronize verified laboratory release artifacts before publishing.
 
+## CP-009 — 2026-12-08
+
+### Added
+
+- While a client was still inside an insert loop, the `ssdb` process was
+  killed. After restart the already-authorized nonce stayed denied. Each
+  later grant was either absent or a complete one-use row. Not a torn page.
+  The engine is not qualified.
+- `AgentDirectory::with_audit_capacity` refuses the next register or revoke
+  when the in-memory audit is full and does not apply that mutation.
+- The connector regressions added after CP-008 (empty credential, bearer
+  rotation, quota before nonce consumption) are included in the local verify
+  run. They stay in-process.
+
+### Not included
+
+- ZERO execution, canonical ANP transport, two hosts, Terminal V4, a crash
+  injected inside an SSDB page, an OS installer.
+  `Runtime::production()` stays refused.
+
+## CP-008 — 2026-12-08
+
+### Added
+
+- `horizon-mcp tls-serve-store`: the registry and the AMF grant live in one
+  SSDB connection file. The process was killed after an inert `tools/call`.
+  A new process listed tools and denied that nonce. Cleartext is not
+  accepted. One host. Calls stay inert.
+- SIGKILL of the `ssdb` process after `authorize` returned. The nonce was
+  still denied. One connector snapshot written before the kill was loaded
+  without the raw bearer. Not a torn write. The engine is not qualified.
+  `Runtime::production()` stays refused.
+
+### Not included
+
+- ZERO execution, canonical ANP transport, two hosts, Terminal V4, a kill
+  during an in-flight commit, an OS installer.
+
+## CP-007 — 2026-12-08
+
+### Added
+
+- `mh-quic`: one loopback QUIC connection. Handshake is `X25519MLKEM768` and
+  AES-256-GCM. QUIC Initial packets use AES-128-GCM only because RFC 9001
+  requires it. A classical X25519 client is rejected. Two bidirectional
+  streams stay independent. Not canonical ANP.
+- Optional live SSDB probe. With `MH_SSDB_BIN` set, one separate `ssdb`
+  process stores one AMF grant and a connector snapshot. A clean stop and
+  start still denies the consumed nonce and reloads two inbound clients and
+  two outbound endpoints. Raw tokens are not stored. The engine is not
+  qualified. `Runtime::production()` stays refused.
+
+### Not included
+
+- ZERO execution, canonical ANP transport, two hosts, Terminal V4, crash
+  recovery, an OS installer.
+
 ## CP-006 — 2026-12-08
 
 ### Added

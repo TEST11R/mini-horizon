@@ -3,7 +3,10 @@
 //! Laboratory MCP listener over the hybrid TLS session.
 //!
 //! The token below is public fixture data. It has no authority outside this
-//! process. Tool calls stay inert. This is one host, not canonical ANP.
+//! process. Tool calls stay inert. `tls-serve` keeps the registry in memory.
+//! `tls-serve-store` reloads it from an AMF `KvStore` and keeps grants in the
+//! same connection file. Killing that process and starting it again is not an
+//! engine qualification, not ZERO, and not two hosts. This is not canonical ANP.
 
 use std::env;
 use std::fs;
@@ -12,7 +15,9 @@ use std::net::{SocketAddr, TcpListener};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use amf_guard::Denial;
+use amf_contracts::InvocationScope;
+use amf_guard::{Denial, StoreError};
+use amf_storage::SsdbKvStore;
 use mh_amf::LaboratoryGuard;
 use mh_hybrid::{connect_pinned, require_tls13_aes256, LaboratoryIdentity};
 use mh_mcp::{
@@ -34,6 +39,24 @@ fn main() -> ExitCode {
                 return usage();
             };
             match serve(&addr, &cert_path) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => {
+                    eprintln!("serve failed: {error}");
+                    ExitCode::from(1)
+                }
+            }
+        }
+        Some("tls-serve-store") => {
+            let Some(addr) = args.next() else {
+                return usage();
+            };
+            let Some(cert_path) = args.next() else {
+                return usage();
+            };
+            let Some(connection) = args.next() else {
+                return usage();
+            };
+            match serve_store(&addr, &cert_path, &connection) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(error) => {
                     eprintln!("serve failed: {error}");
@@ -68,21 +91,58 @@ fn main() -> ExitCode {
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage: horizon-mcp tls-serve ADDR CERT | tls-call ADDR CERT list|call|bad|expired [NONCE]"
+        "usage: horizon-mcp tls-serve ADDR CERT | tls-serve-store ADDR CERT CONNECTION | tls-call ADDR CERT list|call|bad|expired [NONCE]"
     );
     ExitCode::from(2)
 }
 
 fn serve(addr_text: &str, cert_path: &str) -> Result<(), String> {
+    let listener = bind_loopback(addr_text)?;
+    let identity = LaboratoryIdentity::generate().map_err(|_| "identity".to_owned())?;
+    fs::write(cert_path, identity.cert_der()).map_err(|error| error.to_string())?;
+    let (manager, guard) = laboratory();
+    session_loop(listener, identity, manager, guard, None)
+}
+
+fn serve_store(addr_text: &str, cert_path: &str, connection: &str) -> Result<(), String> {
+    let connectors =
+        SsdbKvStore::open_table(connection, "connectors").map_err(|error| error.to_string())?;
+    let guard =
+        LaboratoryGuard::open_ssdb(connection, "grants").map_err(|error| error.to_string())?;
+    let mut manager =
+        ConnectorManager::load_registry(&connectors).map_err(|error| format!("{error:?}"))?;
+    if manager.registry_empty() {
+        manager = fixture_manager();
+        manager
+            .save_registry(&connectors)
+            .map_err(|error| format!("{error:?}"))?;
+        match guard.insert(&mh_amf::grant_for(fixture_scope())) {
+            Ok(()) | Err(StoreError::GrantAlreadyExists) => {}
+            Err(error) => return Err(error.to_string()),
+        }
+    }
+    let listener = bind_loopback(addr_text)?;
+    let identity = LaboratoryIdentity::generate().map_err(|_| "identity".to_owned())?;
+    fs::write(cert_path, identity.cert_der()).map_err(|error| error.to_string())?;
+    session_loop(listener, identity, manager, guard, Some(&connectors))
+}
+
+fn bind_loopback(addr_text: &str) -> Result<TcpListener, String> {
     let addr: SocketAddr = addr_text.parse().map_err(|_| "address".to_owned())?;
     if !addr.ip().is_loopback() {
         return Err("not-loopback".to_owned());
     }
-    let listener = TcpListener::bind(addr).map_err(|error| error.to_string())?;
+    TcpListener::bind(addr).map_err(|error| error.to_string())
+}
+
+fn session_loop(
+    listener: TcpListener,
+    identity: LaboratoryIdentity,
+    mut manager: ConnectorManager,
+    guard: LaboratoryGuard,
+    persist: Option<&SsdbKvStore>,
+) -> Result<(), String> {
     let local = listener.local_addr().map_err(|error| error.to_string())?;
-    let identity = LaboratoryIdentity::generate().map_err(|_| "identity".to_owned())?;
-    fs::write(cert_path, identity.cert_der()).map_err(|error| error.to_string())?;
-    let (mut manager, guard) = laboratory();
     println!("listening {local}");
     let _ = std::io::stdout().flush();
     loop {
@@ -104,7 +164,12 @@ fn serve(addr_text: &str, cert_path: &str) -> Result<(), String> {
         {
             continue;
         }
-        let response = dispatch_frame(&mut manager, &guard, &request);
+        let mut response = dispatch_frame(&mut manager, &guard, &request);
+        if let Some(store) = persist {
+            if !response.contains("\"error\"") && manager.save_registry(store).is_err() {
+                response = json!({"error":"protocol"}).to_string();
+            }
+        }
         let _ = write_frame(&mut stream, response.as_bytes());
     }
 }
@@ -237,6 +302,13 @@ fn error_name(error: &McpError) -> &'static str {
 }
 
 fn laboratory() -> (ConnectorManager, LaboratoryGuard) {
+    let manager = fixture_manager();
+    let guard = LaboratoryGuard::memory();
+    insert_grant(&guard, fixture_scope()).expect("fixture grant");
+    (manager, guard)
+}
+
+fn fixture_manager() -> ConnectorManager {
     let mut manager = ConnectorManager::new();
     let ceiling = Ceiling {
         read: true,
@@ -270,8 +342,11 @@ fn laboratory() -> (ConnectorManager, LaboratoryGuard) {
     manager
         .approve("terminal", "tenant-a", "endpoint-a", "lookup")
         .expect("fixture approval");
-    let guard = LaboratoryGuard::memory();
-    let scope = scope_for_call(GrantParts {
+    manager
+}
+
+fn fixture_scope() -> InvocationScope {
+    scope_for_call(GrantParts {
         tenant: "tenant-a",
         inbound: "client-1",
         outbound: "endpoint-a",
@@ -281,9 +356,7 @@ fn laboratory() -> (ConnectorManager, LaboratoryGuard) {
         nonce: [3; 16],
         policy_revision: 1,
     })
-    .expect("fixture scope");
-    insert_grant(&guard, scope).expect("fixture grant");
-    (manager, guard)
+    .expect("fixture scope")
 }
 
 fn list_payload() -> String {

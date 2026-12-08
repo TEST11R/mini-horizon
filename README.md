@@ -4,8 +4,59 @@ Native Rust composition runtime for application relays, sessions and
 destination authorization. Central Horizon is the optional control plane.
 Mini Horizon is the application-native engine.
 
-Checkpoint **CP-006** is a laboratory build. It is not production-approved
-and it does not satisfy the two-host acceptance gate.
+Checkpoint **CP-009** is a laboratory build. It is not production-approved
+and it does not satisfy the full two-host acceptance gate.
+
+## What is real in CP-009
+
+CP-008 remains, plus:
+
+- The `ssdb` process was killed while another client was still inserting.
+  After restart the committed nonce stayed denied. A later grant was either
+  missing or a complete one-use row. This is not a torn-page test.
+  `mh_ssdb::claim()` remains `EngineNotQualified`.
+- An in-memory agent audit at capacity refuses the next mutation.
+- Connector regressions for empty credentials, bearer rotation, and quota
+  before nonce consumption are in the local verify run. They are not a
+  second engine qualification.
+
+## Integrated two-host laboratory carrier
+
+The separate CP-008 Shellway branch ran mutually certificate-pinned hybrid QUIC on srv22075 and srv22073, exchanged two inert bidirectional streams, and explicitly rejected classical downgrade and wrong certificates on both sides. Its exact source and evidence are integrated here without claiming canonical ANP, destination execution, or full section 17 acceptance. The combined CP-009 tree has not been rebuilt or verified in this merge.
+
+See [recorded two-host evidence](evidence/CP-008-two-host-shellway.md).
+
+## What is real in CP-008
+
+CP-007 remains, plus:
+
+- `horizon-mcp tls-serve-store` keeps the connector registry and the AMF
+  grant in one connection file. The process was killed with SIGKILL after an
+  inert `tools/call`. A new process answered `tools/list` and denied the same
+  nonce. Cleartext was not accepted. This is one host. The call does not
+  execute.
+- The `ssdb` process was killed with SIGKILL after `authorize` returned, then
+  started again. The nonce was still denied. One inbound client and one
+  outbound endpoint saved before the kill were loaded, and the row did not
+  contain the raw bearer. `mh_ssdb::claim()` remains `EngineNotQualified`.
+  This is not a torn in-flight commit.
+
+## What is real in CP-007
+
+CP-006 remains, plus:
+
+- `mh-quic`, one loopback QUIC connection. The handshake offers only
+  `X25519MLKEM768` and `TLS13_AES_256_GCM_SHA384`. QUIC Initial packets use
+  AES-128-GCM because RFC 9001 requires that suite; it is not a handshake
+  suite. A ping and two bidirectional streams were exchanged. A classical
+  X25519 client was rejected. This is not canonical ANP. `ANP_READY` is
+  still false. aws-lc contains C and assembly.
+- An optional SSDB probe. Set `MH_SSDB_BIN` to the `ssdb` binary. The engine
+  stays a separate process. One grant was authorized, denied as a replay, and
+  denied again after that process was stopped and started. Two inbound
+  clients and two outbound endpoints were saved and loaded after the same
+  kind of clean restart. Raw bearer tokens were not stored.
+  `mh_ssdb::claim()` remains `EngineNotQualified`. This is not crash recovery.
 
 ## What is real in CP-006
 
@@ -85,9 +136,10 @@ CP-002 remains, plus:
 - Hybrid TLS as a replacement for the laboratory listener or for canonical ANP.
 - ML-DSA as a TLS identity. The ML-DSA use here is release-artifact signing only.
 - Canonical ANP as a data plane. The linked revision still has `ANP_READY` false.
-- QUIC, IPv6 qualification, Windows, or macOS.
-- A live SSDB engine, ZERO isolation, or Terminal V4.
-- Two independent hosts, or an OS installer.
+- Laboratory QUIC as canonical ANP. IPv6, Windows, and macOS were not tested.
+- The optional SSDB process as an engine qualification or as crash recovery.
+- ZERO isolation, or Terminal V4.
+- Full two-host section 17 acceptance, or an OS installer.
 
 `Runtime::production()` returns an error on purpose.
 
@@ -147,4 +199,4 @@ See `SOURCE-PROVENANCE.md` and `checkpoints/LATEST.md`.
 
 ## Required next capability: multi-MCP connectors (M14)
 
-The owner requires a reusable AMF-backed connector manager, not a single MCP connection. It must support simultaneous independent inbound clients and user-registered outbound MCP servers, dynamic discovery with explicit tool authorization, per-connector credential and session lifecycle, and tenant/application isolation. See M14 in [milestones](registers/milestones.json) for acceptance criteria. This is open work, not a CP-002 capability or deployment claim.
+The owner requires a reusable AMF-backed connector manager, not a single MCP connection. It must support simultaneous independent inbound clients and user-registered outbound MCP servers, dynamic discovery with explicit tool authorization, per-connector credential and session lifecycle, and tenant/application isolation. See M14 in [milestones](registers/milestones.json) for acceptance criteria. CP-009 runs the in-process regressions. It does not close the two-host, ANP, ZERO, or engine gates.

@@ -21,6 +21,7 @@ members = [
     "crates/mh-host",
     "crates/mh-product",
     "crates/mh-hybrid",
+    "crates/mh-quic",
     "crates/horizon-peer",
     "crates/horizon-central",
     "crates/horizon-mcp",
@@ -54,6 +55,8 @@ mh-release = { path = "crates/mh-release" }
 mh-host = { path = "crates/mh-host" }
 mh-product = { path = "crates/mh-product" }
 mh-hybrid = { path = "crates/mh-hybrid" }
+mh-quic = { path = "crates/mh-quic" }
+quinn = { version = "=0.11.9", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
 aws-lc-rs = "=1.19.0"
 rustls = { version = "=0.23.46", default-features = false, features = ["std", "aws_lc_rs"] }
 rcgen = { version = "=0.13.2", default-features = false, features = ["aws_lc_rs"] }

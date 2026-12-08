@@ -10,8 +10,12 @@
 //! inert until this manager checks the connector ceiling and the guard.
 //! Nothing here executes a filesystem or shell operation.
 //!
-//! The registry is process memory. It is not a live SSDB engine, not TLS,
-//! and not canonical ANP.
+//! The registry can be snapshotted through AMF `KvStore`. A live engine is a
+//! separate `ssdb` process reached by `SsdbKvStore`. This crate does not link
+//! that engine. Raw bearer tokens are not written. Restart does not qualify
+//! the engine, ZERO, or a remote executor.
+
+mod persist;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -69,40 +73,40 @@ pub enum Dispatch {
     InertAuthorized { tool: String, operation: String },
 }
 
-struct Inbound {
-    app: String,
-    tenant: String,
-    bearer: String,
-    credential_version: u64,
-    expires_at_unix: u64,
-    revoked: bool,
-    enabled: bool,
-    cancelled: bool,
-    ceiling: Ceiling,
-    quota: u32,
+pub(crate) struct Inbound {
+    pub(crate) app: String,
+    pub(crate) tenant: String,
+    pub(crate) bearer: String,
+    pub(crate) credential_version: u64,
+    pub(crate) expires_at_unix: u64,
+    pub(crate) revoked: bool,
+    pub(crate) enabled: bool,
+    pub(crate) cancelled: bool,
+    pub(crate) ceiling: Ceiling,
+    pub(crate) quota: u32,
 }
 
-struct ToolMeta {
-    description: String,
-    read_only: bool,
+pub(crate) struct ToolMeta {
+    pub(crate) description: String,
+    pub(crate) read_only: bool,
 }
 
-struct Outbound {
-    app: String,
-    tenant: String,
-    gateway: McpGateway,
-    approved: BTreeSet<String>,
-    schemas: BTreeMap<String, ToolMeta>,
-    catalogue_revision: u64,
-    enabled: bool,
-    reconnect: Reconnect,
+pub(crate) struct Outbound {
+    pub(crate) app: String,
+    pub(crate) tenant: String,
+    pub(crate) gateway: McpGateway,
+    pub(crate) approved: BTreeSet<String>,
+    pub(crate) schemas: BTreeMap<String, ToolMeta>,
+    pub(crate) catalogue_revision: u64,
+    pub(crate) enabled: bool,
+    pub(crate) reconnect: Reconnect,
 }
 
 /// Many inbound clients and many outbound endpoints. There is no singleton.
 pub struct ConnectorManager {
-    inbounds: BTreeMap<(String, String, String), Inbound>,
-    outbounds: BTreeMap<(String, String, String), Outbound>,
-    bearers: BTreeSet<String>,
+    pub(crate) inbounds: BTreeMap<(String, String, String), Inbound>,
+    pub(crate) outbounds: BTreeMap<(String, String, String), Outbound>,
+    pub(crate) bearers: BTreeSet<String>,
 }
 
 pub struct RegisterInbound {
@@ -138,16 +142,35 @@ impl ConnectorManager {
         }
     }
 
+    pub fn inbound_present(&self, app: &str, tenant: &str, id: &str) -> bool {
+        key(app, tenant, id)
+            .ok()
+            .is_some_and(|id| self.inbounds.contains_key(&id))
+    }
+
+    pub fn outbound_present(&self, app: &str, tenant: &str, id: &str) -> bool {
+        key(app, tenant, id)
+            .ok()
+            .is_some_and(|id| self.outbounds.contains_key(&id))
+    }
+
+    pub fn registry_empty(&self) -> bool {
+        self.inbounds.is_empty() && self.outbounds.is_empty()
+    }
+
     pub fn register_inbound(&mut self, reg: RegisterInbound) -> Result<(), McpError> {
+        let key = key(&reg.app, &reg.tenant, &reg.id)?;
+        if reg.token.is_empty() {
+            return Err(McpError::Protocol);
+        }
         let bearer = sha256_digest(reg.token.as_bytes());
-        if !self.bearers.insert(bearer.clone()) {
+        if self.bearers.contains(&bearer) {
             return Err(McpError::SharedBearer);
         }
-        let key = key(&reg.app, &reg.tenant, &reg.id)?;
         if self.inbounds.contains_key(&key) {
-            self.bearers.remove(&bearer);
             return Err(McpError::Collision);
         }
+        self.bearers.insert(bearer.clone());
         self.inbounds.insert(
             key,
             Inbound {
@@ -258,10 +281,45 @@ impl ConnectorManager {
         Ok(())
     }
 
+    /// Compatibility session-version fence; does not change the bearer.
+    /// Use rotate_inbound_bearer to actually replace a credential.
     pub fn rotate_inbound(&mut self, app: &str, tenant: &str, id: &str) -> Result<u64, McpError> {
         let inbound = self.inbound_mut(app, tenant, id)?;
-        inbound.credential_version = inbound.credential_version.saturating_add(1);
+        inbound.credential_version = inbound
+            .credential_version
+            .checked_add(1)
+            .ok_or(McpError::Protocol)?;
         Ok(inbound.credential_version)
+    }
+
+    /// Replace one connector's bearer and fence its old credential version.
+    /// Expiry, quota, ceiling, revocation and cancellation are unchanged.
+    /// The caller must save the registry before relying on restart persistence.
+    pub fn rotate_inbound_bearer(
+        &mut self,
+        app: &str,
+        tenant: &str,
+        id: &str,
+        new_token: &str,
+    ) -> Result<u64, McpError> {
+        let key = key(app, tenant, id)?;
+        if new_token.is_empty() {
+            return Err(McpError::Protocol);
+        }
+        let bearer = sha256_digest(new_token.as_bytes());
+        if self.bearers.contains(&bearer) {
+            return Err(McpError::SharedBearer);
+        }
+        let inbound = self.inbounds.get_mut(&key).ok_or(McpError::Unknown)?;
+        let version = inbound
+            .credential_version
+            .checked_add(1)
+            .ok_or(McpError::Protocol)?;
+        self.bearers.remove(&inbound.bearer);
+        self.bearers.insert(bearer.clone());
+        inbound.bearer = bearer;
+        inbound.credential_version = version;
+        Ok(version)
     }
 
     pub fn set_enabled(
@@ -350,13 +408,18 @@ impl ConnectorManager {
                 argument_digest,
                 read_only,
             } => {
-                let ceiling = self
+                let inbound = self
                     .inbounds
                     .get(&key(request.app, request.tenant, request.inbound)?)
-                    .ok_or(McpError::Unknown)?
-                    .ceiling;
+                    .ok_or(McpError::Unknown)?;
+                let ceiling = inbound.ceiling;
                 if read_only && !ceiling.read || !read_only && !ceiling.execute {
                     return Err(McpError::Ceiling);
+                }
+                // Guard authorization consumes a one-time nonce. Exhausted
+                // local quota must refuse before that durable side effect.
+                if inbound.quota == 0 {
+                    return Err(McpError::Quota);
                 }
                 let scope = InvocationScope {
                     tenant: Identifier::parse(request.tenant).map_err(|_| McpError::InvalidName)?,
@@ -507,6 +570,7 @@ pub const fn bind_remote_mcp(_claims_authenticated_tls: bool) -> Result<(), Remo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use amf_storage::KvStore;
 
     fn manager() -> (ConnectorManager, LaboratoryGuard) {
         let mut manager = ConnectorManager::new();
@@ -852,6 +916,128 @@ mod tests {
     }
 
     #[test]
+    fn rejected_registration_does_not_reserve_a_bearer() {
+        let mut manager = ConnectorManager::new();
+        let registration = |app: &str, token: &str| RegisterInbound {
+            app: app.into(),
+            tenant: "tenant-a".into(),
+            id: "client-1".into(),
+            token: token.into(),
+            expires_at_unix: 100,
+            ceiling: Ceiling::none(),
+            quota: 1,
+        };
+        assert_eq!(
+            manager.register_inbound(registration("", "valid-token")),
+            Err(McpError::InvalidName)
+        );
+        assert_eq!(
+            manager.register_inbound(registration("terminal", "")),
+            Err(McpError::Protocol)
+        );
+        assert!(manager
+            .register_inbound(registration("terminal", "valid-token"))
+            .is_ok());
+    }
+
+    #[test]
+    fn bearer_rotation_rejects_old_secret_and_survives_snapshot() {
+        let (mut manager, guard) = manager();
+        assert_eq!(
+            manager.rotate_inbound_bearer("terminal", "tenant-a", "client-1", "token-2"),
+            Err(McpError::SharedBearer)
+        );
+        assert_eq!(
+            manager.rotate_inbound_bearer("terminal", "tenant-a", "client-1", ""),
+            Err(McpError::Protocol)
+        );
+        assert_eq!(
+            manager.rotate_inbound_bearer("terminal", "tenant-a", "client-1", "replacement"),
+            Ok(2)
+        );
+        let store = amf_storage::MemoryKvStore::default();
+        manager.save_registry(&store).unwrap();
+        let mut restored = ConnectorManager::load_registry(&store).unwrap();
+        let listed = list_payload();
+        for (token, version) in [("token-1", 2), ("replacement", 1)] {
+            assert_eq!(
+                restored.dispatch(
+                    call("client-1", token, version, "endpoint-a", &listed, 1),
+                    &guard,
+                ),
+                Err(McpError::CrossConnector)
+            );
+        }
+        assert!(restored
+            .dispatch(
+                call("client-1", "replacement", 2, "endpoint-a", &listed, 2),
+                &guard,
+            )
+            .is_ok());
+        assert!(restored
+            .dispatch(
+                call("client-2", "token-2", 1, "endpoint-b", &listed, 3),
+                &guard,
+            )
+            .is_ok());
+        for (_, value) in store.scan_prefix("mh-mcp/").unwrap() {
+            assert!(!value
+                .windows(b"replacement".len())
+                .any(|part| part == b"replacement"));
+        }
+    }
+
+    #[test]
+    fn exhausted_quota_does_not_consume_an_amf_nonce() {
+        let (mut manager, guard) = manager();
+        manager
+            .advertise(
+                "terminal",
+                "tenant-a",
+                "endpoint-a",
+                "lookup",
+                "read a record",
+                true,
+            )
+            .unwrap();
+        manager
+            .approve("terminal", "tenant-a", "endpoint-a", "lookup")
+            .unwrap();
+        let listed = list_payload();
+        for nonce in 1..=4 {
+            manager
+                .dispatch(
+                    call("client-1", "token-1", 1, "endpoint-a", &listed, nonce),
+                    &guard,
+                )
+                .unwrap();
+        }
+        let scope = || {
+            scope_for_call(GrantParts {
+                tenant: "tenant-a",
+                inbound: "client-1",
+                outbound: "endpoint-a",
+                operation: "tools/call:lookup",
+                arguments: &json!({}),
+                expires_at_unix: 50,
+                nonce: [9; 16],
+                policy_revision: 1,
+            })
+            .unwrap()
+        };
+        insert_grant(&guard, scope()).unwrap();
+        let payload = call_payload("lookup");
+        assert_eq!(
+            manager.dispatch(
+                call("client-1", "token-1", 1, "endpoint-a", &payload, 9),
+                &guard,
+            ),
+            Err(McpError::Quota)
+        );
+        assert!(guard.authorize(&scope(), 10).is_ok());
+    }
+
+    #[test]
     fn remote_mcp_listener_is_not_the_laboratory_socket() {
         assert_eq!(
             bind_remote_mcp(false),
@@ -861,5 +1047,125 @@ mod tests {
             bind_remote_mcp(true),
             Err(RemoteBindError::AuthenticatedTlsRequired)
         );
+    }
+
+    #[test]
+    fn registry_snapshot_keeps_digest_quota_and_approval() {
+        let (mut manager, guard) = manager();
+        manager
+            .advertise(
+                "terminal",
+                "tenant-a",
+                "endpoint-a",
+                "lookup",
+                "read a record",
+                true,
+            )
+            .unwrap();
+        manager
+            .approve("terminal", "tenant-a", "endpoint-a", "lookup")
+            .unwrap();
+        manager
+            .dispatch(
+                call("client-1", "token-1", 1, "endpoint-a", &list_payload(), 1),
+                &guard,
+            )
+            .unwrap();
+        manager
+            .note_disconnect("terminal", "tenant-a", "endpoint-a")
+            .unwrap();
+        manager
+            .revoke_inbound("terminal", "tenant-a", "client-2")
+            .unwrap();
+        let store = amf_storage::MemoryKvStore::default();
+        manager.save_registry(&store).unwrap();
+        let dumped = store.scan_prefix("mh-mcp/").unwrap();
+        assert!(!dumped.is_empty());
+        for (_, value) in &dumped {
+            assert!(!value
+                .windows(b"token-1".len())
+                .any(|part| part == b"token-1"));
+            assert!(!value
+                .windows(b"token-2".len())
+                .any(|part| part == b"token-2"));
+        }
+        let mut restored = ConnectorManager::load_registry(&store).unwrap();
+        let payload = call_payload("lookup");
+        let scope = scope_for_call(GrantParts {
+            tenant: "tenant-a",
+            inbound: "client-1",
+            outbound: "endpoint-a",
+            operation: "tools/call:lookup",
+            arguments: &json!({}),
+            expires_at_unix: 50,
+            nonce: [4; 16],
+            policy_revision: 1,
+        })
+        .unwrap();
+        insert_grant(&guard, scope).unwrap();
+        assert!(matches!(
+            restored
+                .dispatch(
+                    call("client-1", "token-1", 1, "endpoint-a", &payload, 4),
+                    &guard
+                )
+                .unwrap(),
+            Dispatch::InertAuthorized { .. }
+        ));
+        for nonce in 5..=6 {
+            restored
+                .dispatch(
+                    call(
+                        "client-1",
+                        "token-1",
+                        1,
+                        "endpoint-a",
+                        &list_payload(),
+                        nonce,
+                    ),
+                    &guard,
+                )
+                .unwrap();
+        }
+        assert_eq!(
+            restored.dispatch(
+                call("client-1", "token-1", 1, "endpoint-a", &list_payload(), 8),
+                &guard
+            ),
+            Err(McpError::Quota)
+        );
+        assert_eq!(
+            restored.dispatch(
+                call("client-2", "token-2", 1, "endpoint-b", &list_payload(), 1),
+                &guard
+            ),
+            Err(McpError::Revoked)
+        );
+        let again = restored
+            .note_disconnect("terminal", "tenant-a", "endpoint-a")
+            .unwrap();
+        let mut fresh = ConnectorManager::new();
+        fresh
+            .register_outbound("terminal", "tenant-a", "endpoint-a")
+            .unwrap();
+        let first = fresh
+            .note_disconnect("terminal", "tenant-a", "endpoint-a")
+            .unwrap();
+        assert!(again > first);
+        restored
+            .set_enabled("terminal", "tenant-a", "endpoint-b", false)
+            .unwrap();
+        drop(restored);
+        let emptied = {
+            let mut gone = manager;
+            gone.outbounds.clear();
+            gone.inbounds.clear();
+            gone.bearers.clear();
+            gone
+        };
+        emptied.save_registry(&store).unwrap();
+        let empty = ConnectorManager::load_registry(&store).unwrap();
+        assert!(empty.inbounds.is_empty());
+        assert!(empty.outbounds.is_empty());
     }
 }
