@@ -131,10 +131,7 @@ async fn serve(args: &[String]) -> LabResult<()> {
     // Wait for the client to acknowledge both replies with its explicit close.
     match conn.closed().await {
         quinn::ConnectionError::ApplicationClosed(close)
-            if close.error_code == 0u32.into() && close.reason.as_ref() == b"verified" =>
-        {
-            ()
-        }
+            if close.error_code == 0u32.into() && close.reason.as_ref() == b"verified" => {}
         _ => return Err(err("unconfirmed client closure")),
     }
     println!("PASS mutually pinned hybrid peer; two inert streams");
