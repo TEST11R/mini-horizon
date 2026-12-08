@@ -3,7 +3,7 @@
   "section": 17,
   "name": "two-host end-to-end acceptance",
   "satisfied": false,
-  "reason": "Only one Linux x86_64 host was available. Two OS processes on 127.0.0.1 demonstrated a laboratory cleartext echo and a replay denial. That is not two independently configured laboratory hosts and it is not hybrid ANP.",
+  "reason": "Two independent hosts demonstrated bounded mutually pinned laboratory QUIC, but canonical ANP, destination execution, integrated authority and the remaining section 17 requirements are unqualified.",
   "demonstrated": [
     "profile negotiation refuses a laboratory or classical downgrade when hybrid is mandatory",
     "naming the hybrid profile does not create a handshake",
@@ -44,7 +44,8 @@
     "two inbound clients and two outbound endpoints were saved without raw bearer tokens and loaded after that engine process was stopped and started",
     "horizon-mcp tls-serve-store was killed after an inert tools/call. A new process on the same connection file listed tools and denied the same nonce as a replay. Cleartext was not accepted. One host. Not remote execution.",
     "while a client was still inside an insert loop, the ssdb process was killed. After restart the already-authorized nonce stayed denied. Each later grant was either absent or a complete one-use row. Not a torn page. Not an engine qualification.",
-    "an in-memory agent audit at capacity refused the next registration and did not revoke the existing agent"
+    "an in-memory agent audit at capacity refused the next registration and did not revoke the existing agent",
+    "CP-008 branch evidence: srv22075 and srv22073 mutually pinned hybrid QUIC, two inert streams, explicit classical rejection and both wrong-certificate rejections; combined CP-009 tree not rerun."
   ],
   "not_demonstrated": [
     "hybrid transport replacing the laboratory listener and canonical ANP",
@@ -54,7 +55,7 @@
     "SSDB torn-page injection, audit capacity inside the engine, and multi-host durability",
     "qualified remote filesystem or command execution",
     "Arcum Terminal V4",
-    "two independent hosts",
+    "complete two-host section 17 operation and authority workflow",
     "OS installer or a published signed release"
   ]
 }

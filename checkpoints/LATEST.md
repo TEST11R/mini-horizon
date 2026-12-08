@@ -36,6 +36,12 @@ quota refuses the tool call before an AMF nonce is consumed. CP-009 runs those
 regressions in `sh scripts/verify.sh`. They are in-process. They do not
 qualify a live engine, cross-application guard, ANP, ZERO, or two hosts.
 
+## Integrated independent-host laboratory carrier
+
+The separate CP-008 Shellway branch ran mutually certificate-pinned hybrid QUIC on srv22075 and srv22073, exchanged two inert bidirectional streams, and explicitly rejected classical downgrade and wrong certificates on both sides. Its exact source and evidence are integrated here without claiming canonical ANP, destination execution, or full section 17 acceptance. The combined CP-009 tree has not been rebuilt or verified in this merge.
+
+Evidence: [CP-008-two-host-shellway.md](../evidence/CP-008-two-host-shellway.md).
+
 ## Still closed
 
 Section 17 two-host acceptance is `"satisfied": false`.
@@ -48,6 +54,6 @@ ZERO is not open. Terminal V4 is not imported.
 ## Next gap, in order
 
 1. Do not open ZERO execution until `arcum-zero` records a PASS.
-2. Two independently configured hosts. One machine does not satisfy section 17.
+2. Extend the demonstrated two-host laboratory carrier through the canonical ANP, AMF and destination authority path. The inert exchange does not satisfy section 17.
 3. A crash injected inside an SSDB page write. Killing the process during a
    client insert loop is not a torn-page test.

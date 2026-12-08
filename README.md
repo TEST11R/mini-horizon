@@ -5,7 +5,7 @@ destination authorization. Central Horizon is the optional control plane.
 Mini Horizon is the application-native engine.
 
 Checkpoint **CP-009** is a laboratory build. It is not production-approved
-and it does not satisfy the two-host acceptance gate.
+and it does not satisfy the full two-host acceptance gate.
 
 ## What is real in CP-009
 
@@ -19,6 +19,12 @@ CP-008 remains, plus:
 - Connector regressions for empty credentials, bearer rotation, and quota
   before nonce consumption are in the local verify run. They are not a
   second engine qualification.
+
+## Integrated two-host laboratory carrier
+
+The separate CP-008 Shellway branch ran mutually certificate-pinned hybrid QUIC on srv22075 and srv22073, exchanged two inert bidirectional streams, and explicitly rejected classical downgrade and wrong certificates on both sides. Its exact source and evidence are integrated here without claiming canonical ANP, destination execution, or full section 17 acceptance. The combined CP-009 tree has not been rebuilt or verified in this merge.
+
+See [recorded two-host evidence](evidence/CP-008-two-host-shellway.md).
 
 ## What is real in CP-008
 
@@ -133,7 +139,7 @@ CP-002 remains, plus:
 - Laboratory QUIC as canonical ANP. IPv6, Windows, and macOS were not tested.
 - The optional SSDB process as an engine qualification or as crash recovery.
 - ZERO isolation, or Terminal V4.
-- Two independent hosts, or an OS installer.
+- Full two-host section 17 acceptance, or an OS installer.
 
 `Runtime::production()` returns an error on purpose.
 
