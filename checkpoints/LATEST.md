@@ -41,3 +41,7 @@ ZERO is not open. Terminal V4 is not imported.
 2. Two independently configured hosts. One machine does not satisfy section 17.
 3. A kill during an in-flight SSDB commit. Killing a process after the call
    has returned is not a torn-write test, and it is not an engine qualification.
+
+## Unqualified M14 source candidate
+
+Post-CP-008 M14 source candidate: registration validates identity and rejects empty credentials before changing the bearer index. `rotate_inbound_bearer` replaces a connector secret and advances its credential version without widening expiry, quota or ceiling; the existing version-only fence remains compatibility. Exhausted local quota refuses tool calls before consuming an AMF nonce. Added three Rust regressions, including digest-only snapshot/reload of the replaced credential. These tests and formatting/Clippy have not run; this is not a new qualified checkpoint, live engine result, cross-application guard qualification, or production activation. No ANP, ZERO, SSDB or two-host gate change.
