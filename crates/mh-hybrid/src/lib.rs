@@ -258,6 +258,53 @@ fn client_owned(
         .with_no_client_auth())
 }
 
+/// Explicit two-peer laboratory profile. Both trust stores contain only
+/// the independently provisioned peer certificate; no system CA is loaded.
+/// The caller still checks the exact peer leaf after the handshake.
+/// This is not ANP identity, an application grant, or production readiness.
+pub fn quic_peer_server(
+    local: CertificateDer<'static>,
+    key: PrivateKeyDer<'static>,
+    peer: CertificateDer<'static>,
+) -> Result<Arc<ServerConfig>, HybridError> {
+    let crypto = provider(true);
+    let mut roots = RootCertStore::empty();
+    roots.add(peer).map_err(|_| HybridError::Handshake)?;
+    let verifier = rustls::server::WebPkiClientVerifier::builder_with_provider(
+        Arc::new(roots),
+        Arc::clone(&crypto),
+    )
+    .build()
+    .map_err(|_| HybridError::Handshake)?;
+    let mut config = ServerConfig::builder_with_provider(crypto)
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .map_err(|_| HybridError::Handshake)?
+        .with_client_cert_verifier(verifier)
+        .with_single_cert(vec![local], key)
+        .map_err(|_| HybridError::Handshake)?;
+    config.alpn_protocols = vec![b"mh-peer-lab-v1".to_vec()];
+    Ok(Arc::new(config))
+}
+
+/// `hybrid_only = false` is exclusively a negative-test client profile.
+pub fn quic_peer_client(
+    local: CertificateDer<'static>,
+    key: PrivateKeyDer<'static>,
+    peer: CertificateDer<'static>,
+    hybrid_only: bool,
+) -> Result<Arc<ClientConfig>, HybridError> {
+    let mut roots = RootCertStore::empty();
+    roots.add(peer).map_err(|_| HybridError::Handshake)?;
+    let mut config = ClientConfig::builder_with_provider(provider(hybrid_only))
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .map_err(|_| HybridError::Handshake)?
+        .with_root_certificates(roots)
+        .with_client_auth_cert(vec![local], key)
+        .map_err(|_| HybridError::Handshake)?;
+    config.alpn_protocols = vec![b"mh-peer-lab-v1".to_vec()];
+    Ok(Arc::new(config))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
