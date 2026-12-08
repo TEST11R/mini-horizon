@@ -208,7 +208,8 @@
         "ml_dsa_65_installs_only_a_verified_artifact_and_rolls_back"
       ],
       "status": "pending",
-      "environment": "isolated Linux sandbox"
+      "environment": "isolated Linux sandbox",
+      "source_revision": "22eab3e6aae790c858cf62f8d253de4ef7f15398"
     }
   ],
   "source_revision": "26b535917fa22733aa8db98d07b29d19a64f99f8",
@@ -414,6 +415,47 @@
       "exit": 0,
       "log": "/workspace/scratch/mini-horizon-dec08-check.log",
       "log_sha256": "00050d97c0c35c0617f5c15299349cb5d9120dc0f69d8268a67422bcd10114c1"
+    },
+    {
+      "ids": [
+        "MH-R06"
+      ],
+      "source_revision": "22eab3e6aae790c858cf62f8d253de4ef7f15398",
+      "scope": "Locked Linux sandbox compilation only. Qualification remains pending.",
+      "command": [
+        "cargo",
+        "+1.89.0",
+        "--config",
+        "/workspace/scratch/mini-horizon-cp006-source.toml",
+        "check",
+        "--locked",
+        "--offline",
+        "--workspace",
+        "--all-targets"
+      ],
+      "exit": 0,
+      "log": "/workspace/scratch/mini-horizon-install-history-check.log",
+      "log_sha256": "d0904adfec803ddff00457f8957436309e58740360e4ae69dbb4f066671564f3"
+    },
+    {
+      "ids": [
+        "MH-R06"
+      ],
+      "source_revision": "22eab3e6aae790c858cf62f8d253de4ef7f15398",
+      "scope": "Locked Linux sandbox compilation only. Qualification remains pending.",
+      "command": [
+        "cargo",
+        "+1.89.0",
+        "--config",
+        "/workspace/scratch/mini-horizon-cp006-source.toml",
+        "build",
+        "--locked",
+        "--offline",
+        "--workspace"
+      ],
+      "exit": 0,
+      "log": "/workspace/scratch/mini-horizon-install-history-build.log",
+      "log_sha256": "e3ac974823a6e4644f610a7be4d5f2c9b03b8225c74a449b0e7c0c9ec1fb3089"
     }
   ],
   "local_environment": {
