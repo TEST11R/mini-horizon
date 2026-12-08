@@ -223,14 +223,16 @@
         "mh-ssdb",
         "registration_is_scoped_and_rejects_stale_updates"
       ],
-      "environment": "isolated Linux sandbox"
+      "environment": "isolated Linux sandbox",
+      "source_revision": "a09134f008fa1fc7c84600134d22f01e7c9380ad"
     },
     {
       "id": "MH-S02",
       "work": "Qualify registry on native SSDB: reopen after service restart, exercise concurrent writers and reconcile an indeterminate update",
       "status": "pending",
       "requires": "A disposable SSDB revision compatible with the pinned AMF client, a bound table and a live integration fixture",
-      "environment": "isolated native Linux sandbox"
+      "environment": "isolated native Linux sandbox",
+      "source_revision": "a09134f008fa1fc7c84600134d22f01e7c9380ad"
     }
   ],
   "source_revision": "26b535917fa22733aa8db98d07b29d19a64f99f8",
@@ -477,6 +479,49 @@
       "exit": 0,
       "log": "/workspace/scratch/mini-horizon-install-history-build.log",
       "log_sha256": "e3ac974823a6e4644f610a7be4d5f2c9b03b8225c74a449b0e7c0c9ec1fb3089"
+    },
+    {
+      "ids": [
+        "MH-S01",
+        "MH-S02"
+      ],
+      "source_revision": "a09134f008fa1fc7c84600134d22f01e7c9380ad",
+      "scope": "Linux sandbox pinned build validation. Native SSDB and qualification were not executed.",
+      "command": [
+        "cargo",
+        "+1.89.0",
+        "--config",
+        "/workspace/scratch/mini-horizon-cp006-source.toml",
+        "check",
+        "--locked",
+        "--offline",
+        "--workspace",
+        "--all-targets"
+      ],
+      "exit": 0,
+      "log": "/workspace/scratch/mini-horizon-registry-check.log",
+      "log_sha256": "22e0df986057b9ba5be07526ac5fb348862a3dedef42108383cc3e088acbb889"
+    },
+    {
+      "ids": [
+        "MH-S01",
+        "MH-S02"
+      ],
+      "source_revision": "a09134f008fa1fc7c84600134d22f01e7c9380ad",
+      "scope": "Linux sandbox pinned build validation. Native SSDB and qualification were not executed.",
+      "command": [
+        "cargo",
+        "+1.89.0",
+        "--config",
+        "/workspace/scratch/mini-horizon-cp006-source.toml",
+        "build",
+        "--locked",
+        "--offline",
+        "--workspace"
+      ],
+      "exit": 0,
+      "log": "/workspace/scratch/mini-horizon-registry-build.log",
+      "log_sha256": "7e18d5f4e872553b4fce3073f0ab0893aecc2bb81fb8a136b3b6e29e494a09b1"
     }
   ],
   "local_environment": {
