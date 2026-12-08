@@ -64,3 +64,5 @@ transport cannot offer.
 ```sh
 sh scripts/verify.sh
 ```
+
+The laboratory installer verifies the signature before reserving a staging directory and writing the candidate. It synchronizes candidate bytes before publishing with a rename. Apply and rollback reserve the same staging directory, and an interrupted run leaving that directory behind blocks subsequent writes. The lab root is operator-owned. Production installation and crash recovery remain pending.

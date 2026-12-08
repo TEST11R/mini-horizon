@@ -5,6 +5,7 @@
 //! writes only after a verified signature. aws-lc contains C and assembly.
 
 use std::fs;
+use std::io::Write;
 use std::path::Path;
 
 use aws_lc_rs::digest::{digest, SHA256};
@@ -178,7 +179,23 @@ pub struct LaboratoryInstall {
     root: std::path::PathBuf,
 }
 
+struct InstallStage(std::path::PathBuf);
+
+impl Drop for InstallStage {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(self.0.join("artifact"));
+        let _ = fs::remove_file(self.0.join("backup"));
+        let _ = fs::remove_dir(&self.0);
+    }
+}
+
 impl LaboratoryInstall {
+    fn stage(&self) -> Result<InstallStage, ReleaseError> {
+        let path = self.root.join(".install-stage");
+        fs::create_dir(&path).map_err(|_| ReleaseError::NotApplied)?;
+        Ok(InstallStage(path))
+    }
+
     pub fn create(root: impl AsRef<Path>) -> Result<Self, ReleaseError> {
         let root = root.as_ref().to_path_buf();
         fs::create_dir_all(&root).map_err(|_| ReleaseError::NotApplied)?;
@@ -192,23 +209,40 @@ impl LaboratoryInstall {
         artifact: &[u8],
     ) -> Result<(), ReleaseError> {
         verify_signed(release, public_der, artifact)?;
+        let stage = self.stage()?;
         let current = self.root.join("current.bin");
         let previous = self.root.join("previous.bin");
-        if current.exists() {
-            let _ = fs::remove_file(&previous);
-            fs::rename(&current, &previous).map_err(|_| ReleaseError::NotApplied)?;
+        let candidate = stage.0.join("artifact");
+        let mut output = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+            .map_err(|_| ReleaseError::NotApplied)?;
+        output
+            .write_all(artifact)
+            .and_then(|()| output.sync_all())
+            .map_err(|_| ReleaseError::NotApplied)?;
+        drop(output);
+        match fs::symlink_metadata(&current) {
+            Ok(metadata) if metadata.is_file() => {
+                let backup = stage.0.join("backup");
+                fs::hard_link(&current, &backup).map_err(|_| ReleaseError::NotApplied)?;
+                fs::rename(&backup, &previous).map_err(|_| ReleaseError::NotApplied)?;
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            _ => return Err(ReleaseError::NotApplied),
         }
-        fs::write(&current, artifact).map_err(|_| ReleaseError::NotApplied)?;
+        fs::rename(candidate, current).map_err(|_| ReleaseError::NotApplied)?;
         Ok(())
     }
 
     pub fn rollback(&self) -> Result<(), ReleaseError> {
+        let _stage = self.stage()?;
         let current = self.root.join("current.bin");
         let previous = self.root.join("previous.bin");
-        if !previous.is_file() {
+        if !fs::symlink_metadata(&previous).is_ok_and(|metadata| metadata.is_file()) {
             return Err(ReleaseError::NotApplied);
         }
-        let _ = fs::remove_file(&current);
         fs::rename(&previous, &current).map_err(|_| ReleaseError::NotApplied)?;
         Ok(())
     }
@@ -293,6 +327,21 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
         let install = LaboratoryInstall::create(&root).unwrap();
         install.apply(&first, &public, b"alpha").unwrap();
+        let held = install.stage().unwrap();
+        assert_eq!(
+            install.apply(&second, &public, b"beta"),
+            Err(ReleaseError::NotApplied)
+        );
+        assert_eq!(install.rollback(), Err(ReleaseError::NotApplied));
+        assert_eq!(install.current().unwrap(), b"alpha");
+        drop(held);
+        fs::create_dir(root.join("previous.bin")).unwrap();
+        assert_eq!(
+            install.apply(&second, &public, b"beta"),
+            Err(ReleaseError::NotApplied)
+        );
+        assert_eq!(install.current().unwrap(), b"alpha");
+        fs::remove_dir(root.join("previous.bin")).unwrap();
         install.apply(&second, &public, b"beta").unwrap();
         assert_eq!(install.current().unwrap(), b"beta");
         install.rollback().unwrap();

@@ -195,6 +195,20 @@
       "status": "pending",
       "environment": "isolated local Linux sandbox",
       "source_revision": "4ca47f8693d10dbd43f00c9f783ad6b51a98bed7"
+    },
+    {
+      "id": "MH-R06",
+      "work": "Verified install stages before publication, refuses concurrent apply/rollback, and preserves the current artifact on backup failure",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-release",
+        "ml_dsa_65_installs_only_a_verified_artifact_and_rolls_back"
+      ],
+      "status": "pending",
+      "environment": "isolated Linux sandbox"
     }
   ],
   "source_revision": "26b535917fa22733aa8db98d07b29d19a64f99f8",
