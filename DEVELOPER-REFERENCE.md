@@ -1,7 +1,7 @@
 # Developer reference
 
 Rust edition 2021. `unsafe_code` is forbidden. Clippy `all` is denied.
-Minimum `rust-version` is 1.88. CP-008 was built with 1.99 on Linux x86_64.
+Minimum `rust-version` is 1.88. CP-009 was built with 1.99 on Linux x86_64.
 `mh-hybrid` needs CMake because `aws-lc-rs` builds aws-lc.
 
 ## Public entry points

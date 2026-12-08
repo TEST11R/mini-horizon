@@ -1,5 +1,25 @@
 # Changelog
 
+## CP-009 — 2026-12-08
+
+### Added
+
+- While a client was still inside an insert loop, the `ssdb` process was
+  killed. After restart the already-authorized nonce stayed denied. Each
+  later grant was either absent or a complete one-use row. Not a torn page.
+  The engine is not qualified.
+- `AgentDirectory::with_audit_capacity` refuses the next register or revoke
+  when the in-memory audit is full and does not apply that mutation.
+- The connector regressions added after CP-008 (empty credential, bearer
+  rotation, quota before nonce consumption) are included in the local verify
+  run. They stay in-process.
+
+### Not included
+
+- ZERO execution, canonical ANP transport, two hosts, Terminal V4, a crash
+  injected inside an SSDB page, an OS installer.
+  `Runtime::production()` stays refused.
+
 ## CP-008 — 2026-12-08
 
 ### Added

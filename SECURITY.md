@@ -7,7 +7,7 @@ issue containing a working bypass of Guard, relay trust, or session fencing.
 
 ## Current security state
 
-CP-008 is a laboratory checkpoint.
+CP-009 is a laboratory checkpoint.
 
 - No production cryptography is implemented in this repository.
 - Laboratory QUIC and the hybrid TCP session use rustls and aws-lc. aws-lc

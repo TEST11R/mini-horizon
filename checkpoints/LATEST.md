@@ -1,30 +1,40 @@
 # Latest checkpoint
 
-**CP-008** — 2026-12-08
+**CP-009** — 2026-12-08
 
 Laboratory composition runtime on Linux x86_64. Not qualified. Not production.
 
 ## Evidence
 
 `sh scripts/verify.sh` is the local gate. The test run for this checkpoint is
-`evidence/CP-008-test.txt`. Earlier evidence stays in `evidence/`.
-The live SSDB cases ran only because `MH_SSDB_BIN` pointed at a local `ssdb`
-binary from `ssdb-grid` `eecb1b9`. Without that variable those tests do not
-claim a live engine.
+`evidence/CP-009-test.txt`. Earlier evidence stays in `evidence/`.
+Live SSDB cases run only when `MH_SSDB_BIN` points at a local `ssdb` binary
+from `ssdb-grid` `eecb1b9`. Without that variable those tests do not claim a
+live engine. `mh_ssdb::claim()` is still `EngineNotQualified`.
 
-## Process kill after a returned call
+## In-flight insert batch
 
-`tls-serve-store` loads the connector registry and the AMF grant table from
-one connection file. A process was killed with SIGKILL after an inert
-`tools/call` returned. A new process on that same file still answered
-`tools/list` and denied the same nonce. Cleartext was not accepted. This is
-one host. Tool calls stay inert.
+CP-008 killed `ssdb` only after `authorize` had returned. CP-009 starts a
+second client that is still inside an insert loop, then sends SIGKILL before
+that loop returns. After a new process starts, the already-authorized nonce
+stays denied. Each later grant either stays invisible or authorizes once and
+then denies replay. No partial row was observed on this run. This is not a
+torn-page injection, not a conflict suite, and not an engine qualification.
 
-Separately, after `authorize` returned, the `ssdb` process itself was killed
-with SIGKILL and started again. The nonce stayed denied. One inbound client
-and one outbound endpoint written before that kill were loaded. The stored
-row did not contain the raw bearer. `mh_ssdb::claim()` is still
-`EngineNotQualified`. No torn in-flight commit was attempted.
+## Agent audit capacity
+
+`AgentDirectory::with_audit_capacity` refuses the next register or revoke when
+the audit vec is full, and does not apply that mutation. The default cap is
+4096 events. This is process memory, not an SSDB audit qualification.
+
+## M14 source that CP-008 had not executed
+
+Registration rejects an empty credential before the bearer index changes.
+`rotate_inbound_bearer` replaces one connector secret and advances its
+credential version without widening expiry, quota, or ceiling. A spent local
+quota refuses the tool call before an AMF nonce is consumed. CP-009 runs those
+regressions in `sh scripts/verify.sh`. They are in-process. They do not
+qualify a live engine, cross-application guard, ANP, ZERO, or two hosts.
 
 ## Still closed
 
@@ -39,9 +49,5 @@ ZERO is not open. Terminal V4 is not imported.
 
 1. Do not open ZERO execution until `arcum-zero` records a PASS.
 2. Two independently configured hosts. One machine does not satisfy section 17.
-3. A kill during an in-flight SSDB commit. Killing a process after the call
-   has returned is not a torn-write test, and it is not an engine qualification.
-
-## Unqualified M14 source candidate
-
-Post-CP-008 M14 source candidate: registration validates identity and rejects empty credentials before changing the bearer index. `rotate_inbound_bearer` replaces a connector secret and advances its credential version without widening expiry, quota or ceiling; the existing version-only fence remains compatibility. Exhausted local quota refuses tool calls before consuming an AMF nonce. Added three Rust regressions, including digest-only snapshot/reload of the replaced credential. These tests and formatting/Clippy have not run; this is not a new qualified checkpoint, live engine result, cross-application guard qualification, or production activation. No ANP, ZERO, SSDB or two-host gate change.
+3. A crash injected inside an SSDB page write. Killing the process during a
+   client insert loop is not a torn-page test.

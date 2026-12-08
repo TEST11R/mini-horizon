@@ -4,8 +4,21 @@ Native Rust composition runtime for application relays, sessions and
 destination authorization. Central Horizon is the optional control plane.
 Mini Horizon is the application-native engine.
 
-Checkpoint **CP-008** is a laboratory build. It is not production-approved
+Checkpoint **CP-009** is a laboratory build. It is not production-approved
 and it does not satisfy the two-host acceptance gate.
+
+## What is real in CP-009
+
+CP-008 remains, plus:
+
+- The `ssdb` process was killed while another client was still inserting.
+  After restart the committed nonce stayed denied. A later grant was either
+  missing or a complete one-use row. This is not a torn-page test.
+  `mh_ssdb::claim()` remains `EngineNotQualified`.
+- An in-memory agent audit at capacity refuses the next mutation.
+- Connector regressions for empty credentials, bearer rotation, and quota
+  before nonce consumption are in the local verify run. They are not a
+  second engine qualification.
 
 ## What is real in CP-008
 
@@ -180,6 +193,4 @@ See `SOURCE-PROVENANCE.md` and `checkpoints/LATEST.md`.
 
 ## Required next capability: multi-MCP connectors (M14)
 
-The owner requires a reusable AMF-backed connector manager, not a single MCP connection. It must support simultaneous independent inbound clients and user-registered outbound MCP servers, dynamic discovery with explicit tool authorization, per-connector credential and session lifecycle, and tenant/application isolation. See M14 in [milestones](registers/milestones.json) for acceptance criteria. This is open work, not a CP-002 capability or deployment claim.
-
-Post-CP-008 M14 source candidate: registration validates identity and rejects empty credentials before changing the bearer index. `rotate_inbound_bearer` replaces a connector secret and advances its credential version without widening expiry, quota or ceiling; the existing version-only fence remains compatibility. Exhausted local quota refuses tool calls before consuming an AMF nonce. Added three Rust regressions, including digest-only snapshot/reload of the replaced credential. These tests and formatting/Clippy have not run; this is not a new qualified checkpoint, live engine result, cross-application guard qualification, or production activation. No ANP, ZERO, SSDB or two-host gate change.
+The owner requires a reusable AMF-backed connector manager, not a single MCP connection. It must support simultaneous independent inbound clients and user-registered outbound MCP servers, dynamic discovery with explicit tool authorization, per-connector credential and session lifecycle, and tenant/application isolation. See M14 in [milestones](registers/milestones.json) for acceptance criteria. CP-009 runs the in-process regressions. It does not close the two-host, ANP, ZERO, or engine gates.

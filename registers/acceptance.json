@@ -1,5 +1,5 @@
 {
-  "checkpoint": "CP-008",
+  "checkpoint": "CP-009",
   "section": 17,
   "name": "two-host end-to-end acceptance",
   "satisfied": false,
@@ -42,14 +42,16 @@
     "one separate ssdb process accepted one AMF grant, one authorize, and a replay denial. After a clean stop and start the same nonce was still denied. The engine was not qualified.",
     "after authorize returned, that ssdb process was killed with SIGKILL and started again. The same nonce was still denied. One inbound client and one outbound endpoint saved before the kill were loaded, and the row did not contain the raw bearer. Not a torn write. Not an engine qualification.",
     "two inbound clients and two outbound endpoints were saved without raw bearer tokens and loaded after that engine process was stopped and started",
-    "horizon-mcp tls-serve-store was killed after an inert tools/call. A new process on the same connection file listed tools and denied the same nonce as a replay. Cleartext was not accepted. One host. Not remote execution."
+    "horizon-mcp tls-serve-store was killed after an inert tools/call. A new process on the same connection file listed tools and denied the same nonce as a replay. Cleartext was not accepted. One host. Not remote execution.",
+    "while a client was still inside an insert loop, the ssdb process was killed. After restart the already-authorized nonce stayed denied. Each later grant was either absent or a complete one-use row. Not a torn page. Not an engine qualification.",
+    "an in-memory agent audit at capacity refused the next registration and did not revoke the existing agent"
   ],
   "not_demonstrated": [
     "hybrid transport replacing the laboratory listener and canonical ANP",
     "ML-DSA-65 as a TLS identity",
     "canonical ANP data plane",
     "ZERO execution",
-    "SSDB torn in-flight commits, audit capacity, and multi-host durability",
+    "SSDB torn-page injection, audit capacity inside the engine, and multi-host durability",
     "qualified remote filesystem or command execution",
     "Arcum Terminal V4",
     "two independent hosts",

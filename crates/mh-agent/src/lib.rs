@@ -40,12 +40,19 @@ pub struct AuditEvent {
     pub action: String,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct AgentDirectory {
     agents: BTreeMap<String, Agent>,
     groups: BTreeMap<String, BTreeSet<String>>,
     audit: Vec<AuditEvent>,
     next_audit: u64,
+    audit_cap: usize,
+}
+
+impl Default for AgentDirectory {
+    fn default() -> Self {
+        Self::with_audit_capacity(4_096)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -57,12 +64,25 @@ pub enum AgentError {
     Deadline,
     Unavailable,
     Denied,
+    /// The audit record is full. The mutation is not applied.
+    AuditFull,
 }
 
 impl AgentDirectory {
-    pub fn register(&mut self, agent: Agent) {
-        self.audit("registry", "register", agent.id.as_str());
+    pub fn with_audit_capacity(audit_cap: usize) -> Self {
+        Self {
+            agents: BTreeMap::new(),
+            groups: BTreeMap::new(),
+            audit: Vec::new(),
+            next_audit: 0,
+            audit_cap,
+        }
+    }
+
+    pub fn register(&mut self, agent: Agent) -> Result<(), AgentError> {
+        self.push_audit("registry", "register")?;
         self.agents.insert(agent.id.as_str().to_owned(), agent);
+        Ok(())
     }
 
     pub fn join_group(&mut self, group: &str, agent: &AgentId) {
@@ -73,17 +93,25 @@ impl AgentDirectory {
     }
 
     pub fn revoke(&mut self, agent: &str) -> Result<(), AgentError> {
-        let record = self.agents.get_mut(agent).ok_or(AgentError::Unknown)?;
-        record.revoked = true;
-        self.audit(agent, "revoke", agent);
+        if !self.agents.contains_key(agent) {
+            return Err(AgentError::Unknown);
+        }
+        self.push_audit(agent, "revoke")?;
+        self.agents.get_mut(agent).expect("agent present").revoked = true;
         Ok(())
     }
 
     pub fn rotate(&mut self, agent: &str) -> Result<u64, AgentError> {
-        let record = self.agents.get_mut(agent).ok_or(AgentError::Unknown)?;
-        record.credential_version = record.credential_version.saturating_add(1);
-        let version = record.credential_version;
-        self.audit(agent, "rotate", agent);
+        let version = {
+            let record = self.agents.get(agent).ok_or(AgentError::Unknown)?;
+            record
+                .credential_version
+                .checked_add(1)
+                .ok_or(AgentError::Denied)?
+        };
+        self.push_audit(agent, "rotate")?;
+        let record = self.agents.get_mut(agent).expect("agent present");
+        record.credential_version = version;
         Ok(version)
     }
 
@@ -140,13 +168,17 @@ impl AgentDirectory {
         &self.audit
     }
 
-    fn audit(&mut self, actor: &str, action: &str, _detail: &str) {
+    fn push_audit(&mut self, actor: &str, action: &str) -> Result<(), AgentError> {
+        if self.audit.len() >= self.audit_cap {
+            return Err(AgentError::AuditFull);
+        }
         self.next_audit = self.next_audit.saturating_add(1);
         self.audit.push(AuditEvent {
             seq: self.next_audit,
             actor: actor.to_owned(),
             action: action.to_owned(),
         });
+        Ok(())
     }
 }
 
@@ -170,7 +202,7 @@ mod tests {
     #[test]
     fn workflow_ticket_cannot_widen_authority() {
         let mut dir = AgentDirectory::default();
-        dir.register(agent());
+        dir.register(agent()).unwrap();
         let ticket = BTreeSet::from(["echo".to_owned(), "admin".to_owned()]);
         let caps = dir.effective_capabilities("planner", &ticket).unwrap();
         assert!(caps.contains("echo"));
@@ -185,7 +217,7 @@ mod tests {
     #[test]
     fn rotated_credentials_and_deadlines_fail_closed() {
         let mut dir = AgentDirectory::default();
-        dir.register(agent());
+        dir.register(agent()).unwrap();
         assert!(dir.present("planner", 1, 12, 20, 5).is_ok());
         let version = dir.rotate("planner").unwrap();
         assert_eq!(version, 2);
@@ -202,5 +234,17 @@ mod tests {
             dir.present("planner", 2, 12, 20, 5),
             Err(AgentError::Budget)
         );
+    }
+
+    #[test]
+    fn a_full_audit_does_not_apply_the_mutation() {
+        let mut dir = AgentDirectory::with_audit_capacity(1);
+        dir.register(agent()).unwrap();
+        let mut second = agent();
+        second.id = AgentId::parse("other").unwrap();
+        assert_eq!(dir.register(second), Err(AgentError::AuditFull));
+        assert!(dir.audit_log().len() == 1);
+        assert_eq!(dir.revoke("planner"), Err(AgentError::AuditFull));
+        assert!(dir.present("planner", 1, 12, 20, 5).is_ok());
     }
 }

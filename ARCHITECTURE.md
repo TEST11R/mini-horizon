@@ -1,6 +1,6 @@
 # Architecture
 
-CP-008 status: composition runtime, laboratory link, laboratory QUIC, hybrid
+CP-009 status: composition runtime, laboratory link, laboratory QUIC, hybrid
 TLS used by horizon-mcp, one optional SSDB process that was killed after a
 returned call, ML-DSA-65 release signatures, loopback inspection, and an
 authenticated sidecar socket. Not a qualified network plane. Canonical ANP
