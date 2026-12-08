@@ -611,6 +611,17 @@
       "exit": 0,
       "log": "/workspace/scratch/horizon-quic-ssdb.log",
       "log_sha256": "e46e4768e2776348fd14362901b0592a9c3a10107978c6b59d0852fa0a3bcdf5"
+    },
+    {
+      "ids": [
+        "MH-U01"
+      ],
+      "source_revision": "e7e42b800a4d3d9670b47c7c53a7b13a8fce4b97",
+      "scope": "36 local SDK and MCP tests passed, including scope and credential checks; no VPS transport.",
+      "baseline_instrumented": false,
+      "exit": 0,
+      "log": "/workspace/scratch/horizon-unified-mcp.log",
+      "log_sha256": "a4db336e7cb30a3c414c477d402f8e3c669003857d6eceee2f6a1833c55b4cd8"
     }
   ],
   "local_environment": {
