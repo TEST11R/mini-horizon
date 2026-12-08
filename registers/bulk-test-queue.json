@@ -179,6 +179,21 @@
       "source_base": "63e90fa7430b25475fda038855efabc38fb49e90",
       "environment": "isolated Linux with pinned AMF and Tokio",
       "requires_external_acceptance": "Real independently provisioned stdio process and remote TLS remain separate gates"
+    },
+    {
+      "id": "MH-P04",
+      "work": "Verify an outbound discovery timeout releases its exact logical session and enters the existing connector backoff. Verify wrong provisioned endpoint and concurrent revocation cannot change backoff.",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-sdk",
+        "wrong_endpoint_and_stalled_stream_fail_closed"
+      ],
+      "source_base": "424caf5",
+      "status": "pending",
+      "environment": "isolated local Linux sandbox"
     }
   ],
   "source_revision": "26b535917fa22733aa8db98d07b29d19a64f99f8",

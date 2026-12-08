@@ -41,3 +41,5 @@ The embedded SDK's mutex-protected directory is the integration candidate for cu
 ## Local stdio discovery candidate
 
 `mh-sdk::mcp_local` consumes a trusted, already opened local byte stream bound to one outbound endpoint reference and credential/session revision. It performs bounded modern AMF server/discover and tools/list exchanges with exact response IDs and a total deadline, refuses incomplete/paginated catalogues, conservatively classifies discovered tools as potentially effectful, and stages descriptors through canonical AMF validation only after rechecking lifecycle. No URL resolver, process launcher, remote bind, tool execution or approval is introduced. Tests MH-P03 are pending.
+
+A failed outbound discovery on a current, correctly provisioned stream closes its logical session and applies the existing per-connector reconnect delay. Revoked or rotated sessions cannot update the delay. Discovery remains separate from execution.

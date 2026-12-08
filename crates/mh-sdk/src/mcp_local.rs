@@ -229,9 +229,10 @@ pub async fn discover_and_stage<S: AsyncRead + AsyncWrite + Unpin>(
         endpoint_ref,
         stream,
     } = endpoint;
-    let descriptors = tokio::time::timeout(deadline, discover(stream))
+    let discovery = tokio::time::timeout(deadline, discover(stream))
         .await
-        .map_err(|_| LocalDiscoveryError::Timeout)??;
+        .map_err(|_| LocalDiscoveryError::Timeout)
+        .and_then(|result| result);
     let binding = ProvisionedLocalEndpoint {
         key,
         session,
@@ -244,6 +245,15 @@ pub async fn discover_and_stage<S: AsyncRead + AsyncWrite + Unpin>(
         .map_err(|_| LocalDiscoveryError::AuthorityUnavailable)?;
     let time = now()?;
     check(&state, &binding, time)?;
+    let descriptors = match discovery {
+        Ok(descriptors) => descriptors,
+        Err(error) => {
+            state
+                .transport_failed(&binding.key, &binding.session, time)
+                .map_err(LocalDiscoveryError::Lifecycle)?;
+            return Err(error);
+        }
+    };
     ConnectorCatalogue::stage(
         &mut state,
         &binding.key,
@@ -360,14 +370,24 @@ mod tests {
         )
         .await;
         assert!(matches!(result, Err(LocalDiscoveryError::WrongEndpoint)));
+        let before_timeout = now().unwrap();
         let (client, _server) = duplex(4096);
         let result = discover_and_stage(
             &directory,
-            ProvisionedLocalEndpoint::new(key, session, 1, endpoint_ref, client),
+            ProvisionedLocalEndpoint::new(key.clone(), session.clone(), 1, endpoint_ref, client),
             1,
             Duration::from_millis(10),
         )
         .await;
         assert!(matches!(result, Err(LocalDiscoveryError::Timeout)));
+        let mut state = directory.lock().unwrap();
+        assert_eq!(
+            state.check_session(&key, &session, before_timeout),
+            Err(Error::Stale)
+        );
+        assert!(matches!(
+            state.open_session(&key, 1, before_timeout + 30, before_timeout),
+            Err(Error::Backoff)
+        ));
     }
 }
