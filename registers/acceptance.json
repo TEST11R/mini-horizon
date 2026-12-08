@@ -1,5 +1,5 @@
 {
-  "checkpoint": "CP-005",
+  "checkpoint": "CP-006",
   "section": 17,
   "name": "two-host end-to-end acceptance",
   "satisfied": false,
@@ -35,20 +35,21 @@
     "distinct host ids on a claimed second machine still do not satisfy section 17",
     "remote MCP bind is refused when the caller merely claims TLS",
     "one host: rustls 0.23.46 with aws-lc completed TLS 1.3 using only X25519MLKEM768 and AES-256-GCM; a classical X25519 client was rejected. Not the session plane. Not two hosts.",
-    "anp-core at d1d754c1 is linked; ReleaseGate::ANP_READY is false; no ANP transport was started"
+    "anp-core at d1d754c1 is linked; ReleaseGate::ANP_READY is false; no ANP transport was started",
+    "a separate horizon-mcp process completed hybrid TLS, then tools/list, rejected a bad token and an expired token, returned an inert tools/call, and denied the replay. Cleartext was not accepted. One host.",
+    "aws-lc ML-DSA-65 signed a release artifact; a tampered signature and a mismatched digest were rejected; install wrote the bytes and rollback restored the previous artifact"
   ],
   "not_demonstrated": [
     "QUIC",
-    "hybrid transport as the Mini Horizon session plane",
-    "ML-DSA-65",
+    "hybrid transport replacing the laboratory listener and canonical ANP",
+    "ML-DSA-65 as a TLS identity",
     "canonical ANP data plane",
     "live SSDB engine",
     "ZERO execution",
-    "MCP remote tool call over authenticated TLS",
-    "M14 live SSDB registry and an external MCP client",
+    "M14 live SSDB registry",
     "M14 qualified remote filesystem or command execution",
     "Arcum Terminal V4",
     "two independent hosts",
-    "signed release"
+    "OS installer or a published signed release"
   ]
 }

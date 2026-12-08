@@ -23,6 +23,7 @@ members = [
     "crates/mh-hybrid",
     "crates/horizon-peer",
     "crates/horizon-central",
+    "crates/horizon-mcp",
 ]
 
 [workspace.package]
@@ -52,6 +53,8 @@ mh-effect = { path = "crates/mh-effect" }
 mh-release = { path = "crates/mh-release" }
 mh-host = { path = "crates/mh-host" }
 mh-product = { path = "crates/mh-product" }
+mh-hybrid = { path = "crates/mh-hybrid" }
+aws-lc-rs = "=1.19.0"
 rustls = { version = "=0.23.46", default-features = false, features = ["std", "aws_lc_rs"] }
 rcgen = { version = "=0.13.2", default-features = false, features = ["aws_lc_rs"] }
 anp-core = { git = "https://github.com/TEST11R/arcum-protocol-build", rev = "d1d754c1c2b9490b78da8b6db2d8d20629683f0c" }

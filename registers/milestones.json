@@ -1,5 +1,5 @@
 {
-  "checkpoint": "CP-005",
+  "checkpoint": "CP-006",
   "qualified": false,
   "production_approved": false,
   "two_host_acceptance": false,
@@ -24,7 +24,7 @@
       "name": "Hybrid ANP persistent sessions",
       "status": "partial",
       "qualified": false,
-      "notes": "Generation fencing, heartbeat priority and backoff are tested in process. CP-005 completed a one-host rustls 0.23.46 / aws-lc handshake limited to X25519MLKEM768 and AES-256-GCM, and rejected a classical X25519 client. anp-core at d1d754c1 is linked and ReleaseGate::ANP_READY is false, so no ANP transport is open. Naming the hybrid profile still returns HybridUnwired."
+      "notes": "Generation fencing, heartbeat priority and backoff are tested in process. CP-006 carries one MCP exchange over a rustls 0.23.46 / aws-lc session limited to X25519MLKEM768 and AES-256-GCM. A classical X25519 client is rejected. anp-core at d1d754c1 is linked and ReleaseGate::ANP_READY is false, so no ANP transport is open. Naming the hybrid profile still returns HybridUnwired. One host only."
     },
     {
       "id": "M03",
@@ -99,16 +99,16 @@
     {
       "id": "M13",
       "name": "Signed releases and installers",
-      "status": "partial",
+      "status": "tested",
       "qualified": false,
-      "notes": "mh-release rejects unsigned manifests, malformed digests, and any named algorithm including ML-DSA-65 because that algorithm is not linked. Rollback can record a version request and applies zero bytes. No installer and no signed release."
+      "notes": "aws-lc ML-DSA-65 signs a release artifact. Verification rejects a tampered signature and a mismatched digest. LaboratoryInstall writes the artifact only after verification and rollback restores the previous bytes. Unsigned manifests are still rejected. This is not an OS installer and not a published signed release."
     },
     {
       "id": "M14",
       "name": "Reusable multi-MCP connector manager (AMF integration)",
       "status": "partial",
       "qualified": false,
-      "notes": "In-process connector manager is implemented and tested: two inbound clients, two outbound endpoints, a third endpoint added at runtime, shared-bearer rejection, discovery without approval, explicit approval, AMF DurableGuard replay, cross-connector denial, ceiling denial, rotation, revocation of one client, cancellation, quota, and reconnect delay. bind_remote_mcp refuses whether or not the caller claims TLS, so the cleartext laboratory listener is not reused. Not authenticated TLS. Not a live SSDB registry. Not an external MCP client. Not ANP or ZERO execution. Tool calls stay inert. Parallel reconciliation also includes the separate scoped SDK connector directory and canonical AMF dispatch adapter from the M14 qualification line; its integrated compile and test run is pending. No external MCP connection is qualified.",
+      "notes": "In-process connector manager remains tested. horizon-mcp is a separate process: hybrid TLS, pinned certificate, tools/list, a bad token, an expired token, an inert tools/call, then AMF replay. Cleartext bytes are not accepted as MCP. bind_remote_mcp still refuses a boolean TLS claim. Not a live SSDB registry. Not ANP or ZERO execution. Not two hosts. Tool calls stay inert. The parallel SDK path additionally includes scoped inbound dispatch, fresh disclosure, and bounded local outbound discovery over provisioned streams. Its merged qualification remains pending.",
       "requirements": [
         "Multiple simultaneous independently authenticated inbound MCP clients, including unknown conforming clients; one shared gateway may serve many independent connector identities.",
         "Register multiple independent outbound MCP server instances, including user-provided conforming endpoints; support protocol negotiation, discovery and explicit approval without hardcoded providers. Bound network destinations and untrusted metadata; never execute discovered tools merely because they are advertised.",

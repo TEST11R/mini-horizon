@@ -4,8 +4,22 @@ Native Rust composition runtime for application relays, sessions and
 destination authorization. Central Horizon is the optional control plane.
 Mini Horizon is the application-native engine.
 
-Checkpoint **CP-005** is a laboratory build. It is not production-approved
+Checkpoint **CP-006** is a laboratory build. It is not production-approved
 and it does not satisfy the two-host acceptance gate.
+
+## What is real in CP-006
+
+CP-005 remains, plus:
+
+- `horizon-mcp`, a separate process. It accepts one hybrid TLS session,
+  pins the laboratory certificate, and exchanges MCP. `tools/list` does not
+  approve a tool. A bad token and an expired token fail. An approved
+  `tools/call` is inert, and the same nonce is then a replay denial.
+  Cleartext bytes are not treated as MCP. This is one host.
+- `mh-release` signs artifacts with aws-lc ML-DSA-65. A tampered signature
+  or a different artifact is rejected. `LaboratoryInstall` writes the bytes
+  only after verification and can roll back to the previous artifact.
+  Unsigned manifests are still rejected. This is not an OS installer.
 
 ## What is real in CP-005
 
@@ -68,11 +82,12 @@ CP-002 remains, plus:
 
 ## What is not claimed
 
-- Hybrid TLS as the Mini Horizon session plane, ML-DSA, or any new primitive.
+- Hybrid TLS as a replacement for the laboratory listener or for canonical ANP.
+- ML-DSA as a TLS identity. The ML-DSA use here is release-artifact signing only.
 - Canonical ANP as a data plane. The linked revision still has `ANP_READY` false.
 - QUIC, IPv6 qualification, Windows, or macOS.
-- A live SSDB engine, ZERO isolation, authenticated remote MCP, or Terminal V4.
-- Multi-host operation, signed releases, or installers.
+- A live SSDB engine, ZERO isolation, or Terminal V4.
+- Two independent hosts, or an OS installer.
 
 `Runtime::production()` returns an error on purpose.
 
@@ -106,7 +121,7 @@ The fixture grant is public test data. It has no authority outside that process.
 | --- | --- |
 | `crates/mh-contracts` | Names, modes, effect classes |
 | `crates/mh-profile` | Profile negotiation. Naming hybrid is not a handshake |
-| `crates/mh-hybrid` | One-host rustls/aws-lc hybrid handshake |
+| `crates/mh-hybrid` | rustls/aws-lc hybrid session used by horizon-mcp |
 | `crates/mh-session` | Generation, backoff, quotas |
 | `crates/mh-relay` | Enrollment and trust policy |
 | `crates/mh-agent` | Agent lifecycle |
@@ -121,10 +136,11 @@ The fixture grant is public test data. It has no authority outside that process.
 | `crates/mh-mcp` | Multi-MCP connector manager over AMF |
 | `crates/mh-sidecar` | Authenticated loopback sidecar |
 | `crates/mh-effect` | Remote effect gate, no executor |
-| `crates/mh-release` | Unsigned-release refusal |
+| `crates/mh-release` | aws-lc ML-DSA-65 artifacts and laboratory rollback |
 | `crates/mh-host` | Host identity classification |
 | `crates/mh-product` | Terminal attach refusal, no source import |
-| `crates/horizon-peer` | Laboratory process |
+| `crates/horizon-peer` | Laboratory cleartext process |
+| `crates/horizon-mcp` | External MCP client over hybrid TLS |
 | `crates/horizon-central` | Status and loopback inspection process |
 
 See `SOURCE-PROVENANCE.md` and `checkpoints/LATEST.md`.

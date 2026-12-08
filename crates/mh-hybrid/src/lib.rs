@@ -19,7 +19,9 @@ use mh_profile::NetworkProfile;
 use rustls::crypto::aws_lc_rs::{cipher_suite, kx_group};
 use rustls::crypto::CryptoProvider;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
-use rustls::{ClientConfig, ClientConnection, RootCertStore, ServerConfig, ServerConnection};
+use rustls::{
+    ClientConfig, ClientConnection, RootCertStore, ServerConfig, ServerConnection, StreamOwned,
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum HybridError {
@@ -157,6 +159,65 @@ fn client_config(
             .with_root_certificates(roots)
             .with_no_client_auth(),
     ))
+}
+
+/// Laboratory hybrid listener identity. The certificate is pinned by the
+/// client. It is not a public CA and not an ANP identity.
+pub struct LaboratoryIdentity {
+    server: Arc<ServerConfig>,
+    cert: CertificateDer<'static>,
+}
+
+impl LaboratoryIdentity {
+    pub fn generate() -> Result<Self, HybridError> {
+        let (certs, key) = identity()?;
+        let cert = certs.first().cloned().ok_or(HybridError::Handshake)?;
+        let server = server_config(true, certs, key)?;
+        Ok(Self { server, cert })
+    }
+
+    #[must_use]
+    pub fn cert_der(&self) -> &[u8] {
+        self.cert.as_ref()
+    }
+
+    pub fn accept(
+        &self,
+        listener: &TcpListener,
+    ) -> Result<StreamOwned<ServerConnection, TcpStream>, HybridError> {
+        let (sock, peer) = listener.accept().map_err(|_| HybridError::Handshake)?;
+        if !peer.ip().is_loopback() {
+            return Err(HybridError::Handshake);
+        }
+        let conn =
+            ServerConnection::new(Arc::clone(&self.server)).map_err(|_| HybridError::Handshake)?;
+        Ok(StreamOwned::new(conn, sock))
+    }
+}
+
+pub fn connect_pinned(
+    addr: &str,
+    cert_der: &[u8],
+) -> Result<StreamOwned<ClientConnection, TcpStream>, HybridError> {
+    let cert = CertificateDer::from(cert_der.to_vec());
+    let config = client_config(true, cert)?;
+    let sock = TcpStream::connect(addr).map_err(|_| HybridError::Handshake)?;
+    let name = ServerName::try_from("localhost").map_err(|_| HybridError::Handshake)?;
+    let conn = ClientConnection::new(config, name).map_err(|_| HybridError::Handshake)?;
+    Ok(StreamOwned::new(conn, sock))
+}
+
+pub fn require_tls13_aes256(
+    version: Option<rustls::ProtocolVersion>,
+    suite: Option<rustls::CipherSuite>,
+) -> Result<(), HybridError> {
+    if version != Some(rustls::ProtocolVersion::TLSv1_3) {
+        return Err(HybridError::Handshake);
+    }
+    if suite != Some(rustls::CipherSuite::TLS13_AES_256_GCM_SHA384) {
+        return Err(HybridError::Handshake);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
