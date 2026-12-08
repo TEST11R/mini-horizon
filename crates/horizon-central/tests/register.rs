@@ -2,7 +2,7 @@
 fn checkpoint_register_does_not_claim_qualification() {
     let value: serde_json::Value =
         serde_json::from_str(include_str!("../../../registers/milestones.json")).unwrap();
-    assert_eq!(value["checkpoint"], "CP-006");
+    assert_eq!(value["checkpoint"], "CP-007");
     assert_eq!(value["qualified"], false);
     assert_eq!(value["production_approved"], false);
     assert_eq!(value["two_host_acceptance"], false);
@@ -17,5 +17,5 @@ fn checkpoint_register_does_not_claim_qualification() {
     let acceptance: serde_json::Value =
         serde_json::from_str(include_str!("../../../registers/acceptance.json")).unwrap();
     assert_eq!(acceptance["satisfied"], false);
-    assert_eq!(acceptance["checkpoint"], "CP-006");
+    assert_eq!(acceptance["checkpoint"], "CP-007");
 }

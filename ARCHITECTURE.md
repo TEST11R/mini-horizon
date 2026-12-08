@@ -1,9 +1,10 @@
 # Architecture
 
-CP-006 status: composition runtime, laboratory link, hybrid TLS used by
-horizon-mcp, ML-DSA-65 release signatures, loopback inspection, and an
-authenticated sidecar socket. Not a qualified network plane. Canonical ANP
-is linked and its release gate is closed, so no ANP transport is open.
+CP-007 status: composition runtime, laboratory link, laboratory QUIC, hybrid
+TLS used by horizon-mcp, one optional SSDB process, ML-DSA-65 release
+signatures, loopback inspection, and an authenticated sidecar socket. Not a
+qualified network plane. Canonical ANP is linked and its release gate is
+closed, so no ANP transport is open.
 
 ```text
 application
@@ -13,6 +14,7 @@ mh-sdk  (embedded / sidecar / federated mode flag)
     |
     +-- mh-profile   negotiate; naming hybrid is still HybridUnwired
     +-- mh-hybrid    rustls/aws-lc; horizon-mcp uses it; not ANP
+    +-- mh-quic      laboratory QUIC on one loopback; not ANP
     +-- mh-session   generation, heartbeat priority, quotas, backoff, reconnect schedule
     +-- mh-relay     enrollment, explicit trust, in-app failover
     +-- mh-agent     credentials and capability intersection
@@ -21,7 +23,7 @@ mh-sdk  (embedded / sidecar / federated mode flag)
     +-- mh-sidecar   authenticated loopback; execute opcode refused
     +-- mh-effect    filesystem and command stay closed
     +-- mh-amf       calls AMF DurableGuard and ServiceCatalogue
-    +-- mh-mcp       in-process connectors; remote bind refused
+    +-- mh-mcp       in-process connectors; optional SSDB snapshot; remote bind refused
     +-- mh-link      laboratory TCP only, explicit permit, logical streams
     +-- mh-release   aws-lc ML-DSA-65 artifacts; unsigned manifests still rejected
     +-- mh-host      section 17 helper stays false
@@ -37,9 +39,9 @@ mh-sdk  (embedded / sidecar / federated mode flag)
 | Plane | CP-005 relationship |
 | --- | --- |
 | Hybrid TLS | One loopback rustls/aws-lc session. Not wired into `mh-link` or ANP. |
-| ANP | `anp-core` at `d1d754c1` is linked. `ReleaseGate::ANP_READY` is false. QUIC adapter is not linked. |
+| ANP | `anp-core` at `d1d754c1` is linked. `ReleaseGate::ANP_READY` is false. `mh-quic` is laboratory QUIC, not `anp-transport-quic`. |
 | AMF | Git dependency. Guard authorize/revoke/insert are upstream functions. |
-| SSDB | Client types are reachable through `amf-storage`. No engine process. |
+| SSDB | Client types are reachable through `amf-storage`. One optional engine process was probed. Not qualified. |
 | ZERO | Adapter trait only. `destination_permit` is false. `admit` denies every class. |
 | Auth | Not imported. Proprietary. |
 | Terminal V4 | Attach refuses. Source not imported. |

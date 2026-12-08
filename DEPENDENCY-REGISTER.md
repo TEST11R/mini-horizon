@@ -1,10 +1,11 @@
 # Dependency register
 
-CP-006 direct dependencies. Transitive crates are locked in `Cargo.lock`.
+CP-007 direct dependencies. Transitive crates are locked in `Cargo.lock`.
 
 | Crate | Source | Role | Patch | Crypto | Decision |
 | --- | --- | --- | --- | --- | --- |
-| `rustls` =0.23.46 | crates.io | TLS 1.3 state machine for `mh-hybrid` only | None | No primitives of its own | Adopted, not the ANP plane |
+| `rustls` =0.23.46 | crates.io | TLS 1.3 state machine for `mh-hybrid` and laboratory QUIC | None | No primitives of its own | Adopted, not the ANP plane |
+| `quinn` =0.11.9 | crates.io | Laboratory QUIC only. Features `runtime-tokio` and `rustls-aws-lc-rs` | None | Uses rustls | Adopted for one loopback. Not `anp-transport-quic`. |
 | `rcgen` =0.13.2 | crates.io | Loopback test certificate | None | Uses aws-lc via feature | Test identity only |
 | `aws-lc-rs` =1.19.0 | crates.io | ML-DSA-65 release signatures, and the hybrid provider through rustls | None | C and assembly | Adopted. Not a homemade primitive. |
 
@@ -23,7 +24,7 @@ No advisory database scan is claimed.
 
 | Candidate | Why it is not the data plane |
 | --- | --- |
-| quinn / `anp-transport-quic` | Present in canonical ANP. Not linked. `ANP_READY` is false. |
+| quinn / `anp-transport-quic` | `anp-transport-quic` is not linked. `quinn` 0.11.9 is linked only by `mh-quic` for one loopback. `ANP_READY` is false. |
 | rustls / aws-lc-rs | Linked only by `mh-hybrid` for one loopback handshake. Not attached to `mh-link` or ANP. aws-lc is C and assembly, not pure Rust. |
 | tower, tracing, opentelemetry | Not required for this checkpoint. |
 | rust-sdk MCP | MCP stays in linked `amf-core`. No second gateway. |

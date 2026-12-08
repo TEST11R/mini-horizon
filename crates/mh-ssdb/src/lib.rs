@@ -7,11 +7,15 @@
 //! `amf-storage` adapter, not by embedding a second database.
 
 pub const SSDB_REPOSITORY: &str = "https://github.com/TEST11R/ssdb-grid";
+/// Provenance pin recorded for the engine. Not a qualification.
 pub const SSDB_COMMIT: &str = "02d5c72a74cc2d9440f143fc75207560eaa8e07b";
+/// Engine commit used by the optional `MH_SSDB_BIN` laboratory probe.
+/// Its `libssdb` client matched the AMF vendor byte for byte. Not a qualification.
+pub const SSDB_PROBE_COMMIT: &str = "eecb1b9ce59345303d64145de9526d7ce277e90f";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PersistenceClaim {
-    /// No engine was running for this checkpoint.
+    /// The engine is not qualified. A laboratory probe does not change this.
     EngineNotQualified { commit: &'static str },
 }
 
@@ -34,5 +38,6 @@ mod tests {
                 commit: SSDB_COMMIT
             }
         );
+        assert_ne!(SSDB_PROBE_COMMIT, SSDB_COMMIT);
     }
 }

@@ -10,8 +10,12 @@
 //! inert until this manager checks the connector ceiling and the guard.
 //! Nothing here executes a filesystem or shell operation.
 //!
-//! The registry is process memory. It is not a live SSDB engine, not TLS,
-//! and not canonical ANP.
+//! The registry can be snapshotted through AMF `KvStore`. A live engine is a
+//! separate `ssdb` process reached by `SsdbKvStore`. This crate does not link
+//! that engine. Raw bearer tokens are not written. Restart does not qualify
+//! the engine, ZERO, or a remote executor.
+
+mod persist;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -69,40 +73,40 @@ pub enum Dispatch {
     InertAuthorized { tool: String, operation: String },
 }
 
-struct Inbound {
-    app: String,
-    tenant: String,
-    bearer: String,
-    credential_version: u64,
-    expires_at_unix: u64,
-    revoked: bool,
-    enabled: bool,
-    cancelled: bool,
-    ceiling: Ceiling,
-    quota: u32,
+pub(crate) struct Inbound {
+    pub(crate) app: String,
+    pub(crate) tenant: String,
+    pub(crate) bearer: String,
+    pub(crate) credential_version: u64,
+    pub(crate) expires_at_unix: u64,
+    pub(crate) revoked: bool,
+    pub(crate) enabled: bool,
+    pub(crate) cancelled: bool,
+    pub(crate) ceiling: Ceiling,
+    pub(crate) quota: u32,
 }
 
-struct ToolMeta {
-    description: String,
-    read_only: bool,
+pub(crate) struct ToolMeta {
+    pub(crate) description: String,
+    pub(crate) read_only: bool,
 }
 
-struct Outbound {
-    app: String,
-    tenant: String,
-    gateway: McpGateway,
-    approved: BTreeSet<String>,
-    schemas: BTreeMap<String, ToolMeta>,
-    catalogue_revision: u64,
-    enabled: bool,
-    reconnect: Reconnect,
+pub(crate) struct Outbound {
+    pub(crate) app: String,
+    pub(crate) tenant: String,
+    pub(crate) gateway: McpGateway,
+    pub(crate) approved: BTreeSet<String>,
+    pub(crate) schemas: BTreeMap<String, ToolMeta>,
+    pub(crate) catalogue_revision: u64,
+    pub(crate) enabled: bool,
+    pub(crate) reconnect: Reconnect,
 }
 
 /// Many inbound clients and many outbound endpoints. There is no singleton.
 pub struct ConnectorManager {
-    inbounds: BTreeMap<(String, String, String), Inbound>,
-    outbounds: BTreeMap<(String, String, String), Outbound>,
-    bearers: BTreeSet<String>,
+    pub(crate) inbounds: BTreeMap<(String, String, String), Inbound>,
+    pub(crate) outbounds: BTreeMap<(String, String, String), Outbound>,
+    pub(crate) bearers: BTreeSet<String>,
 }
 
 pub struct RegisterInbound {
@@ -136,6 +140,18 @@ impl ConnectorManager {
             outbounds: BTreeMap::new(),
             bearers: BTreeSet::new(),
         }
+    }
+
+    pub fn inbound_present(&self, app: &str, tenant: &str, id: &str) -> bool {
+        key(app, tenant, id)
+            .ok()
+            .is_some_and(|id| self.inbounds.contains_key(&id))
+    }
+
+    pub fn outbound_present(&self, app: &str, tenant: &str, id: &str) -> bool {
+        key(app, tenant, id)
+            .ok()
+            .is_some_and(|id| self.outbounds.contains_key(&id))
     }
 
     pub fn register_inbound(&mut self, reg: RegisterInbound) -> Result<(), McpError> {
@@ -507,6 +523,7 @@ pub const fn bind_remote_mcp(_claims_authenticated_tls: bool) -> Result<(), Remo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use amf_storage::KvStore;
 
     fn manager() -> (ConnectorManager, LaboratoryGuard) {
         let mut manager = ConnectorManager::new();
@@ -861,5 +878,125 @@ mod tests {
             bind_remote_mcp(true),
             Err(RemoteBindError::AuthenticatedTlsRequired)
         );
+    }
+
+    #[test]
+    fn registry_snapshot_keeps_digest_quota_and_approval() {
+        let (mut manager, guard) = manager();
+        manager
+            .advertise(
+                "terminal",
+                "tenant-a",
+                "endpoint-a",
+                "lookup",
+                "read a record",
+                true,
+            )
+            .unwrap();
+        manager
+            .approve("terminal", "tenant-a", "endpoint-a", "lookup")
+            .unwrap();
+        manager
+            .dispatch(
+                call("client-1", "token-1", 1, "endpoint-a", &list_payload(), 1),
+                &guard,
+            )
+            .unwrap();
+        manager
+            .note_disconnect("terminal", "tenant-a", "endpoint-a")
+            .unwrap();
+        manager
+            .revoke_inbound("terminal", "tenant-a", "client-2")
+            .unwrap();
+        let store = amf_storage::MemoryKvStore::default();
+        manager.save_registry(&store).unwrap();
+        let dumped = store.scan_prefix("mh-mcp/").unwrap();
+        assert!(!dumped.is_empty());
+        for (_, value) in &dumped {
+            assert!(!value
+                .windows(b"token-1".len())
+                .any(|part| part == b"token-1"));
+            assert!(!value
+                .windows(b"token-2".len())
+                .any(|part| part == b"token-2"));
+        }
+        let mut restored = ConnectorManager::load_registry(&store).unwrap();
+        let payload = call_payload("lookup");
+        let scope = scope_for_call(GrantParts {
+            tenant: "tenant-a",
+            inbound: "client-1",
+            outbound: "endpoint-a",
+            operation: "tools/call:lookup",
+            arguments: &json!({}),
+            expires_at_unix: 50,
+            nonce: [4; 16],
+            policy_revision: 1,
+        })
+        .unwrap();
+        insert_grant(&guard, scope).unwrap();
+        assert!(matches!(
+            restored
+                .dispatch(
+                    call("client-1", "token-1", 1, "endpoint-a", &payload, 4),
+                    &guard
+                )
+                .unwrap(),
+            Dispatch::InertAuthorized { .. }
+        ));
+        for nonce in 5..=6 {
+            restored
+                .dispatch(
+                    call(
+                        "client-1",
+                        "token-1",
+                        1,
+                        "endpoint-a",
+                        &list_payload(),
+                        nonce,
+                    ),
+                    &guard,
+                )
+                .unwrap();
+        }
+        assert_eq!(
+            restored.dispatch(
+                call("client-1", "token-1", 1, "endpoint-a", &list_payload(), 8),
+                &guard
+            ),
+            Err(McpError::Quota)
+        );
+        assert_eq!(
+            restored.dispatch(
+                call("client-2", "token-2", 1, "endpoint-b", &list_payload(), 1),
+                &guard
+            ),
+            Err(McpError::Revoked)
+        );
+        let again = restored
+            .note_disconnect("terminal", "tenant-a", "endpoint-a")
+            .unwrap();
+        let mut fresh = ConnectorManager::new();
+        fresh
+            .register_outbound("terminal", "tenant-a", "endpoint-a")
+            .unwrap();
+        let first = fresh
+            .note_disconnect("terminal", "tenant-a", "endpoint-a")
+            .unwrap();
+        assert!(again > first);
+        restored
+            .set_enabled("terminal", "tenant-a", "endpoint-b", false)
+            .unwrap();
+        drop(restored);
+        let emptied = {
+            let mut gone = manager;
+            gone.outbounds.clear();
+            gone.inbounds.clear();
+            gone.bearers.clear();
+            gone
+        };
+        emptied.save_registry(&store).unwrap();
+        let empty = ConnectorManager::load_registry(&store).unwrap();
+        assert!(empty.inbounds.is_empty());
+        assert!(empty.outbounds.is_empty());
     }
 }

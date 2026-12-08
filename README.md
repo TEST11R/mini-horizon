@@ -4,8 +4,25 @@ Native Rust composition runtime for application relays, sessions and
 destination authorization. Central Horizon is the optional control plane.
 Mini Horizon is the application-native engine.
 
-Checkpoint **CP-006** is a laboratory build. It is not production-approved
+Checkpoint **CP-007** is a laboratory build. It is not production-approved
 and it does not satisfy the two-host acceptance gate.
+
+## What is real in CP-007
+
+CP-006 remains, plus:
+
+- `mh-quic`, one loopback QUIC connection. The handshake offers only
+  `X25519MLKEM768` and `TLS13_AES_256_GCM_SHA384`. QUIC Initial packets use
+  AES-128-GCM because RFC 9001 requires that suite; it is not a handshake
+  suite. A ping and two bidirectional streams were exchanged. A classical
+  X25519 client was rejected. This is not canonical ANP. `ANP_READY` is
+  still false. aws-lc contains C and assembly.
+- An optional SSDB probe. Set `MH_SSDB_BIN` to the `ssdb` binary. The engine
+  stays a separate process. One grant was authorized, denied as a replay, and
+  denied again after that process was stopped and started. Two inbound
+  clients and two outbound endpoints were saved and loaded after the same
+  kind of clean restart. Raw bearer tokens were not stored.
+  `mh_ssdb::claim()` remains `EngineNotQualified`. This is not crash recovery.
 
 ## What is real in CP-006
 
@@ -85,8 +102,9 @@ CP-002 remains, plus:
 - Hybrid TLS as a replacement for the laboratory listener or for canonical ANP.
 - ML-DSA as a TLS identity. The ML-DSA use here is release-artifact signing only.
 - Canonical ANP as a data plane. The linked revision still has `ANP_READY` false.
-- QUIC, IPv6 qualification, Windows, or macOS.
-- A live SSDB engine, ZERO isolation, or Terminal V4.
+- Laboratory QUIC as canonical ANP. IPv6, Windows, and macOS were not tested.
+- The optional SSDB process as an engine qualification or as crash recovery.
+- ZERO isolation, or Terminal V4.
 - Two independent hosts, or an OS installer.
 
 `Runtime::production()` returns an error on purpose.

@@ -1,5 +1,24 @@
 # Changelog
 
+## CP-007 — 2026-12-08
+
+### Added
+
+- `mh-quic`: one loopback QUIC connection. Handshake is `X25519MLKEM768` and
+  AES-256-GCM. QUIC Initial packets use AES-128-GCM only because RFC 9001
+  requires it. A classical X25519 client is rejected. Two bidirectional
+  streams stay independent. Not canonical ANP.
+- Optional live SSDB probe. With `MH_SSDB_BIN` set, one separate `ssdb`
+  process stores one AMF grant and a connector snapshot. A clean stop and
+  start still denies the consumed nonce and reloads two inbound clients and
+  two outbound endpoints. Raw tokens are not stored. The engine is not
+  qualified. `Runtime::production()` stays refused.
+
+### Not included
+
+- ZERO execution, canonical ANP transport, two hosts, Terminal V4, crash
+  recovery, an OS installer.
+
 ## CP-006 — 2026-12-08
 
 ### Added

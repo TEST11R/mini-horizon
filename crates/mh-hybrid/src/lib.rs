@@ -220,6 +220,44 @@ pub fn require_tls13_aes256(
     Ok(())
 }
 
+pub type QuicLaboratoryConfigs = (Arc<ServerConfig>, Arc<ClientConfig>, Arc<ClientConfig>);
+
+/// rustls configs for a laboratory QUIC endpoint.
+///
+/// ALPN is `mh-lab`. The hybrid client offers only `X25519MLKEM768`.
+/// The classical client offers only `X25519` and must be rejected.
+/// These configs are not canonical ANP. The tuple is server, hybrid client,
+/// classical client.
+pub fn quic_laboratory_configs() -> Result<QuicLaboratoryConfigs, HybridError> {
+    let (certs, key) = identity()?;
+    let root = certs.first().cloned().ok_or(HybridError::Handshake)?;
+    let mut server = ServerConfig::builder_with_provider(provider(true))
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .map_err(|_| HybridError::Handshake)?
+        .with_no_client_auth()
+        .with_single_cert(certs, key)
+        .map_err(|_| HybridError::Handshake)?;
+    server.alpn_protocols = vec![b"mh-lab".to_vec()];
+    let mut hybrid = client_owned(true, root.clone())?;
+    hybrid.alpn_protocols = vec![b"mh-lab".to_vec()];
+    let mut classical = client_owned(false, root)?;
+    classical.alpn_protocols = vec![b"mh-lab".to_vec()];
+    Ok((Arc::new(server), Arc::new(hybrid), Arc::new(classical)))
+}
+
+fn client_owned(
+    hybrid_only: bool,
+    root: CertificateDer<'static>,
+) -> Result<ClientConfig, HybridError> {
+    let mut roots = RootCertStore::empty();
+    roots.add(root).map_err(|_| HybridError::Handshake)?;
+    Ok(ClientConfig::builder_with_provider(provider(hybrid_only))
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .map_err(|_| HybridError::Handshake)?
+        .with_root_certificates(roots)
+        .with_no_client_auth())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
