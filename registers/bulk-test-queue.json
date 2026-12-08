@@ -241,6 +241,13 @@
       "requires": "MH-S02 provisioned SSDB registry fixture plus an independent Arcum Auth token revision binding",
       "work": "Verify registered inbound discovery and dispatch reject other scopes, outbound records, unavailable storage, disabled registrations and rotated credentials without treating the registration as a token grant.",
       "source_revision": "e260dae53929ae5d7cbe854498a5fc18d8dad491"
+    },
+    {
+      "id": "MH-U01",
+      "source_revision": "73b9da1322c8ca30f6c18a3d72d8f67edd30c718",
+      "status": "pending",
+      "environment": "local sandbox and two provisioned VPSs",
+      "work": "Qualify the combined source with Bridge on srv22073 and destination on srv22075. Preserve canonical ANP and ZERO gates and verify the embedded runtime path before claiming remote execution."
     }
   ],
   "source_revision": "26b535917fa22733aa8db98d07b29d19a64f99f8",
@@ -571,6 +578,26 @@
       "exit": 0,
       "log": "/workspace/scratch/mini-horizon-registry-auth-build.log",
       "log_sha256": "a1dbd2bff854d978cfd389ca73481f0b14f95e6e429333efcade45584a077073"
+    },
+    {
+      "ids": [
+        "MH-U01"
+      ],
+      "source_revision": "73b9da1322c8ca30f6c18a3d72d8f67edd30c718",
+      "environment": "local Linux sandbox; Rust 1.89.0; previously verified pinned AMF, ANP and SSDB source inputs as applicable",
+      "scope": "Locked workspace compilation; upstream fixture evidence retained at its original revision",
+      "command": [
+        "cargo",
+        "+1.89.0",
+        "--config",
+        "/workspace/scratch/mini-horizon-cp006-source.toml",
+        "build",
+        "--locked",
+        "--workspace"
+      ],
+      "exit": 0,
+      "log": "/workspace/scratch/mini-horizon-unified-baseline-build.log",
+      "log_sha256": "2a82e28984333aacaba40431496fb799a6ad29c17f415a70ad819bb47b7209e2"
     }
   ],
   "local_environment": {
