@@ -2,11 +2,22 @@
 
 ## Unreleased
 
-- Add opt-in inbound credential checks against scoped native SSDB registrations.
+## CP-010 — 2026-12-10
 
-- Add a scoped connector registration metadata adapter backed by canonical AMF SSDB.
+### Added
 
-- Stage and synchronize verified laboratory release artifacts before publishing.
+- `mh-anp` drives canonical `PreAuthNegotiation` in process. Offer and Select
+  carry structural construction-2 pins. `Ready` before a reviewed proof closes
+  the exchange. No socket is opened. `ANP_READY` stays false.
+- `AgentDirectory::join_group` is tenant-scoped and audited. A full audit does
+  not insert the member. Membership does not add capabilities.
+- `Prepared::ToolCall` stores the inert call in a `Box` so the enum is not a
+  large variant. Behavior is unchanged.
+
+### Not included
+
+- ZERO execution, an ANP transport, two hosts, Terminal V4, a crash injected
+  inside an SSDB page, an OS installer. `Runtime::production()` stays refused.
 
 ## CP-009 — 2026-12-08
 

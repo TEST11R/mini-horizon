@@ -43,7 +43,7 @@ pub struct AuditEvent {
 #[derive(Clone, Debug)]
 pub struct AgentDirectory {
     agents: BTreeMap<String, Agent>,
-    groups: BTreeMap<String, BTreeSet<String>>,
+    groups: BTreeMap<(String, String), BTreeSet<String>>,
     audit: Vec<AuditEvent>,
     next_audit: u64,
     audit_cap: usize,
@@ -85,11 +85,58 @@ impl AgentDirectory {
         Ok(())
     }
 
-    pub fn join_group(&mut self, group: &str, agent: &AgentId) {
+    /// Membership is tenant-scoped and audited. It does not add capabilities.
+    /// A full audit leaves the group unchanged.
+    pub fn join_group(
+        &mut self,
+        tenant: &str,
+        group: &str,
+        agent: &AgentId,
+    ) -> Result<(), AgentError> {
+        let tenant_name = BoundedName::parse(tenant).map_err(|_| AgentError::Denied)?;
+        let group_name = BoundedName::parse(group).map_err(|_| AgentError::Denied)?;
+        let record = self.agents.get(agent.as_str()).ok_or(AgentError::Unknown)?;
+        if record.revoked {
+            return Err(AgentError::Revoked);
+        }
+        if record.tenant.as_str() != tenant_name.as_str() {
+            return Err(AgentError::Denied);
+        }
+        self.push_audit(agent.as_str(), "join")?;
         self.groups
-            .entry(group.to_owned())
+            .entry((
+                tenant_name.as_str().to_owned(),
+                group_name.as_str().to_owned(),
+            ))
             .or_default()
             .insert(agent.as_str().to_owned());
+        Ok(())
+    }
+
+    /// Revoked members stay recorded and are omitted from the active set.
+    pub fn active_members(
+        &self,
+        tenant: &str,
+        group: &str,
+    ) -> Result<BTreeSet<String>, AgentError> {
+        let tenant_name = BoundedName::parse(tenant).map_err(|_| AgentError::Denied)?;
+        let group_name = BoundedName::parse(group).map_err(|_| AgentError::Denied)?;
+        let set = self
+            .groups
+            .get(&(
+                tenant_name.as_str().to_owned(),
+                group_name.as_str().to_owned(),
+            ))
+            .ok_or(AgentError::Unknown)?;
+        let mut active = BTreeSet::new();
+        for id in set {
+            if self.agents.get(id).is_some_and(|agent| {
+                !agent.revoked && agent.tenant.as_str() == tenant_name.as_str()
+            }) {
+                active.insert(id.clone());
+            }
+        }
+        Ok(active)
     }
 
     pub fn revoke(&mut self, agent: &str) -> Result<(), AgentError> {
@@ -246,5 +293,53 @@ mod tests {
         assert!(dir.audit_log().len() == 1);
         assert_eq!(dir.revoke("planner"), Err(AgentError::AuditFull));
         assert!(dir.present("planner", 1, 12, 20, 5).is_ok());
+    }
+
+    #[test]
+    fn group_membership_does_not_widen_or_cross_tenants() {
+        let mut dir = AgentDirectory::default();
+        let planner = agent();
+        let id = planner.id.clone();
+        dir.register(planner).unwrap();
+        let before = dir
+            .effective_capabilities("planner", &BTreeSet::from(["echo".into()]))
+            .unwrap();
+        dir.join_group("tenant-a", "desk", &id).unwrap();
+        let after = dir
+            .effective_capabilities("planner", &BTreeSet::from(["echo".into(), "admin".into()]))
+            .unwrap();
+        assert_eq!(before, BTreeSet::from(["echo".to_owned()]));
+        assert_eq!(after, before);
+        assert_eq!(
+            dir.active_members("tenant-a", "desk").unwrap(),
+            BTreeSet::from(["planner".to_owned()])
+        );
+        assert_eq!(
+            dir.join_group("tenant-b", "desk", &id),
+            Err(AgentError::Denied)
+        );
+        assert_eq!(
+            dir.active_members("tenant-b", "desk"),
+            Err(AgentError::Unknown)
+        );
+        dir.revoke("planner").unwrap();
+        assert!(dir.active_members("tenant-a", "desk").unwrap().is_empty());
+        assert_eq!(dir.join_group("", "desk", &id), Err(AgentError::Denied));
+    }
+
+    #[test]
+    fn a_full_audit_does_not_insert_group_membership() {
+        let mut dir = AgentDirectory::with_audit_capacity(1);
+        let planner = agent();
+        let id = planner.id.clone();
+        dir.register(planner).unwrap();
+        assert_eq!(
+            dir.join_group("tenant-a", "desk", &id),
+            Err(AgentError::AuditFull)
+        );
+        assert_eq!(
+            dir.active_members("tenant-a", "desk"),
+            Err(AgentError::Unknown)
+        );
     }
 }

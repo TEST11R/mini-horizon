@@ -1,6 +1,6 @@
 # Dependency register
 
-CP-009 direct dependencies. Transitive crates are locked in `Cargo.lock`. No new crate was added. `horizon-mcp` now calls `amf-storage` and `amf-contracts`, which were already pinned.
+CP-010 direct dependencies. Transitive crates are locked in `Cargo.lock`. No new crate was added. `anp-core` is now called for draft control, not only for the release-gate constant.
 
 | Crate | Source | Role | Patch | Crypto | Decision |
 | --- | --- | --- | --- | --- | --- |
@@ -16,7 +16,7 @@ No advisory database scan is claimed.
 | Dependency | Source | Role | Crypto | Native code | Status |
 | --- | --- | --- | --- | --- | --- |
 | `amf-contracts` `amf-guard` `amf-storage` `amf-core` | git `TEST11R/arcum-amf` rev `a71d5aa57d01c752aba6074050e9cb1c13415643` | Authorization, catalogue, stream contract, SSDB client via AMF | AMF core uses `ed25519-dalek` and `sha2`. This checkpoint's tests do not call the signing path. | `libssdb` client feature uses `rustix` | Adopted as a library. Not vendored. |
-| `anp-core` | git `TEST11R/arcum-protocol-build` rev `d1d754c1c2b9490b78da8b6db2d8d20629683f0c` | Release-gate constant only. No transport is called. | Upstream `aws-lc-rs` | aws-lc C/assembly | Linked. `ANP_READY` is false. |
+| `anp-core` | git `TEST11R/arcum-protocol-build` rev `d1d754c1c2b9490b78da8b6db2d8d20629683f0c` | Draft framing, pre-auth negotiation, construction-2 pin, suite denylist, and the release-gate constant. No transport is called. | Upstream `aws-lc-rs` | aws-lc C/assembly | Linked. `ANP_READY` is false. |
 | `tokio` 1 | crates.io | Laboratory TCP and test runtime | None | No | Adopted |
 | `serde` `serde_json` | crates.io | Acceptance-register test only (`horizon-central` dev-dependency) | None | No | Dev only |
 

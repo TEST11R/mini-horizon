@@ -248,6 +248,17 @@
       "status": "pending",
       "environment": "local sandbox and two provisioned VPSs",
       "work": "Qualify the combined source with Bridge on srv22073 and destination on srv22075. Preserve canonical ANP and ZERO gates and verify the embedded runtime path before claiming remote execution."
+    },
+    {
+      "id": "MH-V01",
+      "work": "Canonical in-process ANP draft stops before unreviewed Ready. Tenant group join does not widen authority. Full local verify.",
+      "command": ["sh", "scripts/verify.sh"],
+      "status": "executed-local",
+      "environment": "isolated Linux x86_64, rustc 1.99, cmake present, MH_SSDB_BIN unset",
+      "source_revision": "1021d2a09cf5a061ea99f2936047ba5d5fc83210",
+      "evidence": "evidence/CP-010-test.txt",
+      "result": "exit 0; 102 passed, 0 failed, counted from that log",
+      "note": "Local verify only. Not a qualification or production approval."
     }
   ],
   "source_revision": "26b535917fa22733aa8db98d07b29d19a64f99f8",

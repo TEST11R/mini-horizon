@@ -1,46 +1,36 @@
 # Latest checkpoint
 
-**CP-009** — 2026-12-08
+**CP-010** — 2026-12-10
 
 Laboratory composition runtime on Linux x86_64. Not qualified. Not production.
 
 ## Evidence
 
 `sh scripts/verify.sh` is the local gate. The test run for this checkpoint is
-`evidence/CP-009-test.txt`. Earlier evidence stays in `evidence/`.
+`evidence/CP-010-test.txt`. Earlier evidence stays in `evidence/`.
 Live SSDB cases run only when `MH_SSDB_BIN` points at a local `ssdb` binary
 from `ssdb-grid` `eecb1b9`. Without that variable those tests do not claim a
 live engine. `mh_ssdb::claim()` is still `EngineNotQualified`.
 
-## In-flight insert batch
+## Canonical draft control, in process
 
-CP-008 killed `ssdb` only after `authorize` had returned. CP-009 starts a
-second client that is still inside an insert loop, then sends SIGKILL before
-that loop returns. After a new process starts, the already-authorized nonce
-stays denied. Each later grant either stays invisible or authorizes once and
-then denies replay. No partial row was observed on this run. This is not a
-torn-page injection, not a conflict suite, and not an engine qualification.
+`mh-anp` now calls `anp-core` `PreAuthNegotiation`, framing, the
+construction-2 pin, and the suite denylist. Offer and Select exchange two
+distinct structural pins. An opaque identity-proof frame is accepted by the
+state machine only as bytes. `Ready` is then rejected with the upstream
+`IdentityBindingPending` error and the exchange closes. Mini Horizon does not
+call `accept_verified_proof`. The pins are length-correct inputs to the
+upstream pin function. They are not generated identities.
 
-## Agent audit capacity
+`open_data_plane` still returns `TransportClosed`. `anp-transport-quic` is
+not linked. `ReleaseGate::ANP_READY` is still false. This is not a session
+and not a second host.
 
-`AgentDirectory::with_audit_capacity` refuses the next register or revoke when
-the audit vec is full, and does not apply that mutation. The default cap is
-4096 events. This is process memory, not an SSDB audit qualification.
+## Agent groups
 
-## M14 source that CP-008 had not executed
-
-Registration rejects an empty credential before the bearer index changes.
-`rotate_inbound_bearer` replaces one connector secret and advances its
-credential version without widening expiry, quota, or ceiling. A spent local
-quota refuses the tool call before an AMF nonce is consumed. CP-009 runs those
-regressions in `sh scripts/verify.sh`. They are in-process. They do not
-qualify a live engine, cross-application guard, ANP, ZERO, or two hosts.
-
-## Integrated independent-host laboratory carrier
-
-The separate CP-008 Shellway branch ran mutually certificate-pinned hybrid QUIC on srv22075 and srv22073, exchanged two inert bidirectional streams, and explicitly rejected classical downgrade and wrong certificates on both sides. Its exact source and evidence are integrated here without claiming canonical ANP, destination execution, or full section 17 acceptance. The combined CP-009 tree has not been rebuilt or verified in this merge.
-
-Evidence: [CP-008-two-host-shellway.md](../evidence/CP-008-two-host-shellway.md).
+`join_group` is tenant-scoped. An unknown agent, a revoked agent, a foreign
+tenant, an invalid name, or a full audit does not insert a member. Active
+membership omits revoked agents. The capability set is unchanged.
 
 ## Still closed
 
@@ -50,12 +40,21 @@ Nothing in `registers/milestones.json` has `qualified: true`.
 `ReleaseGate::ANP_READY` is false. No ANP transport is started.
 Naming the hybrid profile still returns `HybridUnwired`.
 ZERO is not open. Terminal V4 is not imported.
+No crash was injected inside an SSDB page write.
 
 ## Next gap, in order
 
 1. Do not open ZERO execution until `arcum-zero` records a PASS.
-2. Extend the demonstrated two-host laboratory carrier through the canonical ANP, AMF and destination authority path. The inert exchange does not satisfy section 17.
+2. Do not open an ANP transport until the upstream release gate is a reviewed
+   true and `anp-transport-quic` is deliberately linked. The in-process draft
+   exchange is not that transport.
 3. A crash injected inside an SSDB page write. Killing the process during a
    client insert loop is not a torn-page test.
+4. Extend a real two-host carrier through canonical ANP, AMF, and destination
+   authority. The inert exchange does not satisfy section 17.
 
-The unified development branch also carries the scoped SDK registration and fresh disclosure changes. The prior two-host carrier and SSDB evidence applies to its original fixtures. Terminal authority and destination operation coverage remain separate acceptance work.
+## Previous checkpoint
+
+CP-009 killed `ssdb` during an insert loop and bounded the in-memory agent
+audit. That evidence remains in `evidence/CP-009-test.txt`. It is not a torn
+page and not an engine qualification.

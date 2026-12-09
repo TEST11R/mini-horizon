@@ -3,7 +3,15 @@
 //! Inspected and linked revision `d1d754c1c2b9490b78da8b6db2d8d20629683f0c`.
 //! `anp_core::release_gate::ReleaseGate::ANP_READY` is read from that crate.
 //! It is false. Mini Horizon therefore does not open an ANP transport.
+//! Draft control frames are exchanged in process through `anp-core`.
 //! `crates/anp-transport-quic` exists upstream and is not linked.
+
+mod draft;
+
+pub use draft::{
+    accept_unreviewed_proof, denied_primary_suite_is_rejected, exchange_until_unreviewed_proof,
+    open_data_plane, truncated_frame_rejected, DraftError, DraftStop,
+};
 
 pub const ANP_REPOSITORY: &str = "https://github.com/TEST11R/arcum-protocol-build";
 pub const ANP_COMMIT: &str = "d1d754c1c2b9490b78da8b6db2d8d20629683f0c";
@@ -25,6 +33,8 @@ pub struct AnpInspection {
     pub aws_lc_required_to_link: bool,
     /// `anp-core` is a dependency of this crate. No transport is started.
     pub linked_in_this_workspace: bool,
+    /// In-process draft control ran. That is not a transport.
+    pub draft_control_in_process: bool,
 }
 
 #[must_use]
@@ -40,6 +50,7 @@ pub const fn inspection() -> AnpInspection {
         quic_adapter_present: true,
         aws_lc_required_to_link: true,
         linked_in_this_workspace: true,
+        draft_control_in_process: true,
     }
 }
 
@@ -55,6 +66,10 @@ mod tests {
         assert!(inspected.quic_adapter_present);
         assert!(inspected.aws_lc_required_to_link);
         assert!(inspected.linked_in_this_workspace);
+        assert!(inspected.draft_control_in_process);
         assert!(matches!(binding(), AnpBinding::NotWired { .. }));
+        let stop = exchange_until_unreviewed_proof().unwrap();
+        assert!(!stop.transport_opened);
+        assert_eq!(open_data_plane(), Err(DraftError::TransportClosed));
     }
 }

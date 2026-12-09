@@ -7,15 +7,19 @@ issue containing a working bypass of Guard, relay trust, or session fencing.
 
 ## Current security state
 
-CP-009 is a laboratory checkpoint.
+CP-010 is a laboratory checkpoint.
 
-- No production cryptography is implemented in this repository.
+- No production data plane is implemented in this repository.
 - Laboratory QUIC and the hybrid TCP session use rustls and aws-lc. aws-lc
   contains C and assembly. QUIC Initial packets use AES-128-GCM as required
   by RFC 9001. That suite is not offered in the handshake. This is not ANP.
+- Canonical ANP draft control runs in process and rejects `Ready` while the
+  identity construction is unreviewed. That exchange is not a transport.
 - One optional SSDB process was probed, including a SIGKILL after a call
-  had returned. That probe is not an engine qualification and not a
-  torn-write claim.
+  had returned and a SIGKILL during a later insert. That probe is not an
+  engine qualification and not a torn-write claim.
+- Release artifacts can be signed with aws-lc ML-DSA-65 and verified before
+  a laboratory install. That is not an OS installer and not a TLS identity.
 - The laboratory peer is cleartext. `LaboratoryPermit` is the only gate, and
   it is an API token in the type system, not a credential.
 - The inspection API refuses a non-loopback bind and still accepts any local

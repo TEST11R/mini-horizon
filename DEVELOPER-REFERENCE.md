@@ -1,7 +1,7 @@
 # Developer reference
 
 Rust edition 2021. `unsafe_code` is forbidden. Clippy `all` is denied.
-Minimum `rust-version` is 1.88. CP-009 was built with 1.99 on Linux x86_64.
+Minimum `rust-version` is 1.88. CP-010 was built with 1.99 on Linux x86_64.
 `mh-hybrid` needs CMake because `aws-lc-rs` builds aws-lc.
 
 ## Public entry points
@@ -28,7 +28,10 @@ Minimum `rust-version` is 1.88. CP-009 was built with 1.99 on Linux x86_64.
 | `mh_central::ControlPlane::fresh_policy` | Requires `link_up` and an unexpired fetch time. |
 | `mh_amf::LaboratoryGuard::memory` | `DurableGuard::from_store(MemoryKvStore)`. Not SSDB. |
 | `mh_amf::LaboratoryGuard::open_ssdb` | Pass-through to AMF. Missing file is an error. |
+| `mh_anp::exchange_until_unreviewed_proof` | Canonical Offer/Select in process. `Ready` closes the exchange. No socket. |
+| `mh_anp::open_data_plane` | Always `TransportClosed`. `ANP_READY` is not a switch that opens it. |
 | `mh_anp::inspection` | Reads linked `ReleaseGate::ANP_READY`. It is false. No transport is started. |
+| `mh_agent::AgentDirectory::join_group` | Tenant-scoped. Full audit does not insert. Capabilities are unchanged. |
 | `mh_sdk::Runtime::production` | Always `Err(NotQualified)` in this checkpoint. |
 | `mh_sdk::Runtime::two_host_accepted` | Always false. |
 | `mh_sidecar::admission` | Sidecar mode and a loopback address, or an error. |

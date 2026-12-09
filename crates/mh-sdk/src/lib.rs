@@ -143,4 +143,43 @@ mod tests {
         assert!(runtime.attach_terminal().is_err());
         assert!(!runtime.two_host_accepted());
     }
+
+    #[test]
+    fn draft_control_and_group_membership_do_not_open_execution() {
+        use mh_agent::{Agent, AgentId};
+        use mh_contracts::{BoundedName, IdentityKind};
+        use std::collections::BTreeSet;
+
+        let stop = mh_anp::exchange_until_unreviewed_proof().unwrap();
+        assert!(!stop.transport_opened);
+        assert!(!stop.anp_ready);
+        assert!(!stop.proof_reviewed);
+        assert_eq!(
+            mh_anp::open_data_plane(),
+            Err(mh_anp::DraftError::TransportClosed)
+        );
+        let mut runtime = Runtime::laboratory(DeploymentMode::Embedded);
+        let id = AgentId::parse("planner").unwrap();
+        runtime
+            .agents
+            .register(Agent {
+                id: id.clone(),
+                kind: IdentityKind::Agent,
+                tenant: BoundedName::parse("tenant-a").unwrap(),
+                capabilities: BTreeSet::from(["echo".to_owned()]),
+                credential_version: 1,
+                revoked: false,
+                budget_remaining: 1,
+                last_seen_unix: 10,
+            })
+            .unwrap();
+        runtime.agents.join_group("tenant-a", "desk", &id).unwrap();
+        assert_eq!(
+            runtime.authorize_remote(RemoteEffect::Command),
+            Err(SdkError::DestinationDenied)
+        );
+        assert!(matches!(runtime.anp, AnpBinding::NotWired { .. }));
+        assert!(!runtime.two_host_accepted());
+        assert!(matches!(Runtime::production(), Err(SdkError::NotQualified)));
+    }
 }

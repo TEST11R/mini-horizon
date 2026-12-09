@@ -1,8 +1,8 @@
 # Threat model
 
-CP-002 scope is the composition runtime, the laboratory fixture, and a
-loopback inspection API. It is not a threat-model sign-off for a production
-network.
+CP-010 scope is the composition runtime, the laboratory fixture, in-process
+ANP draft control, and a loopback inspection API. It is not a threat-model
+sign-off for a production network.
 
 ## Assets
 
@@ -22,9 +22,14 @@ network.
   admin plane.
 - Side-channel resistance of a handshake that does not exist here.
 - ZERO syscall mediation.
-- SSDB durability. A SIGKILL after a returned call kept one nonce and one
-  small snapshot. That is not a torn-write test and not a durability claim.
-- Software-update authenticity. No release is signed.
+- SSDB durability. A SIGKILL after a returned call, and another during a
+  later insert, kept a consumed nonce. That is not a torn-write test and not
+  a durability claim.
+- Software-update authenticity beyond the laboratory ML-DSA-65 artifact
+  check. No OS installer is published.
+- Treating an in-process ANP draft exchange as a protected channel. `Ready`
+  is rejected while the identity construction is unreviewed, and no transport
+  is opened.
 
 ## Assumptions
 

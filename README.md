@@ -4,8 +4,19 @@ Native Rust composition runtime for application relays, sessions and
 destination authorization. Central Horizon is the optional control plane.
 Mini Horizon is the application-native engine.
 
-Checkpoint **CP-009** is a laboratory build. It is not production-approved
+Checkpoint **CP-010** is a laboratory build. It is not production-approved
 and it does not satisfy the full two-host acceptance gate.
+
+## What is real in CP-010
+
+CP-009 remains, plus:
+
+- Canonical ANP draft control runs in process. Offer, Select, and an opaque
+  proof use `anp-core`. `Ready` is rejected because the identity construction
+  is unreviewed. No transport is started. `ANP_READY` stays false. The pins
+  are structural, not generated identities.
+- Agent group membership is tenant-scoped. It does not add capabilities, and
+  a full audit does not insert the member.
 
 ## What is real in CP-009
 

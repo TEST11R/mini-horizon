@@ -40,7 +40,7 @@ impl From<McpProtocolError> for GatewayError {
 pub enum Prepared {
     Response(Value),
     /// Inert request, not an authorization decision.
-    ToolCall(PreparedCall),
+    ToolCall(Box<PreparedCall>),
 }
 
 /// An inert, immutable protocol call bound to its originating session and
@@ -156,13 +156,13 @@ impl ConnectorCatalogue {
         let gateway = McpGateway::new(server_info(), approved)?;
         match gateway.handle_stateless(payload)? {
             McpGatewayOutcome::Response(response) => Ok(Prepared::Response(response)),
-            McpGatewayOutcome::ToolCall(call) => Ok(Prepared::ToolCall(PreparedCall {
+            McpGatewayOutcome::ToolCall(call) => Ok(Prepared::ToolCall(Box::new(PreparedCall {
                 key: self.key.clone(),
                 session: session.clone(),
                 revision: self.revision,
                 consent_epoch: directory.consent_epoch(&self.key, session, now, self.revision)?,
                 call,
-            })),
+            }))),
             _ => Err(GatewayError::Unsupported),
         }
     }

@@ -124,7 +124,7 @@ async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
             return Err(LocalDiscoveryError::Transport);
         }
         let newline = available.iter().position(|b| *b == b'\n');
-        let take = newline.map_or(available.len(), |i| i);
+        let take = newline.unwrap_or(available.len());
         if take > MAX_MCP_MESSAGE_BYTES.saturating_sub(response.len()) {
             return Err(LocalDiscoveryError::ResourceLimit);
         }

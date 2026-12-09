@@ -17,8 +17,10 @@ A published `ServiceCatalogue` record is not submitted to Guard.
 
 ## ANP
 
-No ANP frame is produced. `mh_anp::binding()` is `NotWired` for commit
-`d1d754c1c2b9490b78da8b6db2d8d20629683f0c`.
+CP-010 builds canonical draft frames in process with `anp-core` at
+`d1d754c1c2b9490b78da8b6db2d8d20629683f0c`. They are not written to a socket.
+`mh_anp::binding()` stays `NotWired`. `open_data_plane` does not start
+`anp-transport-quic`. A structural pin is not an identity proof.
 
 ## MCP
 

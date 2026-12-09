@@ -373,7 +373,7 @@ pub fn prepare_authenticated_call(
         .prepare(&directory, session, now, payload)
         .map_err(PrepareCallError::Gateway)?
     {
-        Prepared::ToolCall(call) => Ok(call),
+        Prepared::ToolCall(call) => Ok(*call),
         Prepared::Response(_) => Err(PrepareCallError::ExpectedToolCall),
     }
 }

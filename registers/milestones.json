@@ -1,5 +1,5 @@
 {
-  "checkpoint": "CP-009",
+  "checkpoint": "CP-010",
   "qualified": false,
   "production_approved": false,
   "two_host_acceptance": false,
@@ -24,7 +24,7 @@
       "name": "Hybrid ANP persistent sessions",
       "status": "partial",
       "qualified": false,
-      "notes": "Generation fencing, heartbeat priority and backoff are tested in process. CP-006 carries one MCP exchange over a rustls 0.23.46 / aws-lc session limited to X25519MLKEM768 and AES-256-GCM. A classical X25519 client is rejected. anp-core at d1d754c1 is linked and ReleaseGate::ANP_READY is false, so no ANP transport is open. Naming the hybrid profile still returns HybridUnwired. One host only."
+      "notes": "Generation fencing, heartbeat priority and backoff are tested in process. CP-006 carries one MCP exchange over a rustls 0.23.46 / aws-lc session limited to X25519MLKEM768 and AES-256-GCM. A classical X25519 client is rejected. anp-core at d1d754c1 is linked and ReleaseGate::ANP_READY is false, so no ANP transport is open. CP-010 runs that crate's PreAuthNegotiation in process: Offer, Select, an opaque proof, then Ready is rejected because the identity construction is unreviewed. Pins are structural inputs to the upstream construction-2 function, not generated identities. Naming the hybrid profile still returns HybridUnwired. One host only."
     },
     {
       "id": "M03",
@@ -45,7 +45,7 @@
       "name": "MCP and agent lifecycle",
       "status": "partial",
       "qualified": false,
-      "notes": "Agent credentials, budgets and non-expansion are tested. A full in-memory audit refuses the next register or revoke and leaves the previous record unchanged. MCP gateway stays in amf-core and is linked, not reimplemented. bind_remote_mcp refuses even if the caller claims TLS. No remote MCP acceptance. Full multi-connector lifecycle is M14."
+      "notes": "Agent credentials, budgets and non-expansion are tested. A full in-memory audit refuses the next register or revoke and leaves the previous record unchanged. CP-010 join_group is tenant-scoped and audited. A full audit does not insert the membership, and membership does not add capabilities. A revoked member stays recorded and is omitted from the active set. MCP gateway stays in amf-core and is linked, not reimplemented. bind_remote_mcp refuses even if the caller claims TLS. No remote MCP acceptance. Full multi-connector lifecycle is M14."
     },
     {
       "id": "M06",
