@@ -622,6 +622,19 @@
       "exit": 0,
       "log": "/workspace/scratch/horizon-unified-mcp.log",
       "log_sha256": "a4db336e7cb30a3c414c477d402f8e3c669003857d6eceee2f6a1833c55b4cd8"
+    },
+    {
+      "ids": [
+        "MH-U01"
+      ],
+      "source_revision": "1021d2a09cf5a061ea99f2936047ba5d5fc83210",
+      "scope": "Exact upstream ANP 55ee28ca5fd86043597c435e3f8d1b4ceb2bfdf7 three-crate library run passed 53 tests on srv-23447. Attempted full Mini Horizon dependency resolution with local exact ANP source, Quinn 0.11.12 alignment, optional canonical transport link, and manifest-only exact pinned AMF/libssdb dependencies; AMF stub targets were deliberately not compilable. Cargo refused incompatible exact zeroize 1.9.1 and 1.8.2 pins. No MH manifest/source/lockfile or acceptance gate changed.",
+      "commands": [
+        "cargo metadata --format-version 1 --features mh-anp/draft-control"
+      ],
+      "exit": 101,
+      "log": "/mnt/arcum-lab/anp-pinned-transport-20261209/mh-integration/graph.log",
+      "log_sha256": "fc8bcef857a877c3aa2c5f9484856bfd3676bf0550347c2e0d9ba5ce0867183a"
     }
   ],
   "local_environment": {
