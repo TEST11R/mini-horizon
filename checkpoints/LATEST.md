@@ -26,6 +26,13 @@ upstream pin function. They are not generated identities.
 not linked. `ReleaseGate::ANP_READY` is still false. This is not a session
 and not a second host.
 
+Upstream `55ee28ca5f` was tested separately: 53 library tests passed on
+srv-23447. Embedding that transport into this workspace was refused by Cargo
+because `anp-transport-quic` pins `zeroize` 1.9.1 and AMF's vendored libssdb
+pins `zeroize` 1.8.2. CP-010 does not override either pin and does not add
+the transport dependency. See
+`evidence/CP-009-anp-pinned-control-resolution.md`.
+
 ## Agent groups
 
 `join_group` is tenant-scoped. An unknown agent, a revoked agent, a foreign
