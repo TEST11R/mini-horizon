@@ -259,6 +259,16 @@
       "evidence": "evidence/CP-010-test.txt",
       "result": "exit 0; 102 passed, 0 failed, counted from that log",
       "note": "Local verify only. Not a qualification or production approval."
+    },
+    {
+      "id": "MH-W01",
+      "work": "AMF workflow plan without execution, relay generation and capacity, agent step spend, held resource release, central service digest",
+      "command": ["sh", "scripts/verify.sh"],
+      "status": "executed-local",
+      "environment": "isolated Linux x86_64, rustc 1.99.0, cmake present, MH_SSDB_BIN unset",
+      "evidence": "evidence/CP-011-test.txt",
+      "result": "exit 0; 109 passed, 0 failed, counted by summing test-result lines",
+      "note": "Local verify only. Not a qualification or production approval."
     }
   ],
   "source_revision": "26b535917fa22733aa8db98d07b29d19a64f99f8",

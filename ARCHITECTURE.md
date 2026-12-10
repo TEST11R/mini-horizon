@@ -1,10 +1,11 @@
 # Architecture
 
-CP-010 status: composition runtime, laboratory link, laboratory QUIC, hybrid
+CP-011 status: composition runtime, laboratory link, laboratory QUIC, hybrid
 TLS used by horizon-mcp, in-process canonical ANP draft control that stops
-before an unreviewed proof, one optional SSDB process, ML-DSA-65 release
-signatures, loopback inspection, and an authenticated sidecar socket. Not a
-qualified network plane. `ANP_READY` is false, so no ANP transport is open.
+before an unreviewed proof, an AMF workflow plan that is not executed, one
+optional SSDB process, ML-DSA-65 release signatures, loopback inspection, and
+an authenticated sidecar socket. Not a qualified network plane. `ANP_READY`
+is false, so no ANP transport is open.
 
 ```text
 application
@@ -16,13 +17,13 @@ mh-sdk  (embedded / sidecar / federated mode flag)
     +-- mh-hybrid    rustls/aws-lc; horizon-mcp uses it; not ANP
     +-- mh-quic      laboratory QUIC on one loopback; not ANP
     +-- mh-session   generation, heartbeat priority, quotas, backoff, reconnect schedule
-    +-- mh-relay     enrollment, explicit trust, in-app failover
-    +-- mh-agent     credentials, tenant-scoped groups, capability intersection
-    +-- mh-workload  local leases; off-box dispatch refused
-    +-- mh-central   fresh policy or fail closed; peer membership; loopback inspection HTTP
+    +-- mh-relay     enrollment generation, explicit trust, in-app reserve
+    +-- mh-agent     credentials, tenant-scoped groups, step spend
+    +-- mh-workload  local leases; release only held units; off-box refused
+    +-- mh-central   fresh policy or fail closed; service digests are not grants
     +-- mh-sidecar   authenticated loopback; execute opcode refused
     +-- mh-effect    filesystem and command stay closed
-    +-- mh-amf       calls AMF DurableGuard and ServiceCatalogue
+    +-- mh-amf       calls AMF DurableGuard, ServiceCatalogue, and WorkflowPlanner
     +-- mh-mcp       in-process connectors; optional SSDB snapshot; horizon-mcp can reload it; remote bind refused
     +-- mh-link      laboratory TCP only, explicit permit, logical streams
     +-- mh-release   aws-lc ML-DSA-65 artifacts; unsigned manifests still rejected

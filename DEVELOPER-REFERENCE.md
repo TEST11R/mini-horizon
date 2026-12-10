@@ -1,7 +1,7 @@
 # Developer reference
 
 Rust edition 2021. `unsafe_code` is forbidden. Clippy `all` is denied.
-Minimum `rust-version` is 1.88. CP-010 was built with 1.99 on Linux x86_64.
+Minimum `rust-version` is 1.88. CP-011 was built with rustc 1.99.0 on Linux x86_64.
 `mh-hybrid` needs CMake because `aws-lc-rs` builds aws-lc.
 
 ## Public entry points
@@ -20,7 +20,13 @@ Minimum `rust-version` is 1.88. CP-010 was built with 1.99 on Linux x86_64.
 | `mh_session::GenerationFence::admit` | Generation `0` is invalid. A lower generation after a higher one is stale. |
 | `mh_session::backoff_delay_ms` | 200 ms base, exponential, capped, deterministic jitter. |
 | `mh_session::OutboundQueue` | Heartbeats dequeue before data. |
-| `mh_relay::RelayFabric::route` | Denies cross-application, stale enrollment, and untrusted hops. |
+| `mh_relay::RelayFabric::enroll` | Rejects a generation that is not strictly newer. |
+| `mh_relay::RelayFabric::reserve` | Takes one unit from the selected offer. Release without a hold adds nothing. |
+| `mh_agent::AgentDirectory::authorize_step` | Spends only an existing capability. A full audit does not spend. |
+| `mh_workload::ResourceBudget::release` | Returns only units that are currently held. |
+| `mh_central::ControlPlane::publish_service` | Stores a 64-hex digest. Not a grant. Down link returns nothing. |
+| `mh_amf::workflow::plan_workflow` | `WorkflowPlanner::plan`. Not a run. |
+| `mh_amf::workflow::execute_plan` | Always `ExecutionRefusal::Closed`. |
 | `mh_relay::RelayFabric::select` | Fails over inside one application. Never returns another application's offer. |
 | `mh_central::listen` | Refuses a non-loopback bind. |
 | `mh_agent::AgentDirectory::effective_capabilities` | Intersection of agent capabilities and the ticket. |

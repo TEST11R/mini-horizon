@@ -59,16 +59,23 @@ pub struct RelayFabric {
     trusts: BTreeSet<(String, String)>,
     offers: Vec<RelayOffer>,
     unavailable: BTreeSet<String>,
+    held: BTreeMap<String, u32>,
 }
 
 impl RelayFabric {
-    pub fn enroll(&mut self, enrollment: Enrollment) {
+    pub fn enroll(&mut self, enrollment: Enrollment) -> Result<(), RelayDeny> {
         let key = (
             enrollment.app.as_str().to_owned(),
             enrollment.tenant.as_str().to_owned(),
             enrollment.device.as_str().to_owned(),
         );
+        if let Some(existing) = self.enrollments.get(&key) {
+            if enrollment.generation <= existing.generation {
+                return Err(RelayDeny::Stale);
+            }
+        }
         self.enrollments.insert(key, enrollment);
+        Ok(())
     }
 
     pub fn trust(&mut self, left: &RelayId, right: &RelayId) {
@@ -173,11 +180,57 @@ impl RelayFabric {
         Err(RelayDeny::NoCapacity)
     }
 
+    /// Reserve one unit on the offer `select` would return.
+    /// Capacity is not shared across applications.
+    pub fn reserve(&mut self, app: &str, now_unix: u64) -> Result<RelayId, RelayDeny> {
+        let name = self.select(app, now_unix)?.relay.as_str().to_owned();
+        let key = hold_key(app, &name);
+        let next_held = self
+            .held
+            .get(&key)
+            .copied()
+            .unwrap_or(0)
+            .checked_add(1)
+            .ok_or(RelayDeny::NoCapacity)?;
+        let offer = self
+            .offers
+            .iter_mut()
+            .find(|offer| offer.app.as_str() == app && offer.relay.as_str() == name)
+            .ok_or(RelayDeny::Unknown)?;
+        if offer.capacity == 0 {
+            return Err(RelayDeny::NoCapacity);
+        }
+        offer.capacity -= 1;
+        self.held.insert(key, next_held);
+        RelayId::parse(name).map_err(|_| RelayDeny::Unknown)
+    }
+
+    /// Return one reserved unit. A release without a hold does not add capacity.
+    pub fn release(&mut self, app: &str, relay: &str) -> Result<(), RelayDeny> {
+        let key = hold_key(app, relay);
+        let held = self.held.get_mut(&key).ok_or(RelayDeny::Unknown)?;
+        if *held == 0 {
+            return Err(RelayDeny::Unknown);
+        }
+        *held -= 1;
+        let offer = self
+            .offers
+            .iter_mut()
+            .find(|offer| offer.app.as_str() == app && offer.relay.as_str() == relay)
+            .ok_or(RelayDeny::Unknown)?;
+        offer.capacity = offer.capacity.checked_add(1).ok_or(RelayDeny::NoCapacity)?;
+        Ok(())
+    }
+
     fn trusted(&self, left: &str, right: &str) -> bool {
         let mut pair = [left.to_owned(), right.to_owned()];
         pair.sort();
         self.trusts.contains(&(pair[0].clone(), pair[1].clone()))
     }
+}
+
+fn hold_key(app: &str, relay: &str) -> String {
+    format!("{app}\n{relay}")
 }
 
 #[cfg(test)]
@@ -190,16 +243,18 @@ mod tests {
 
     fn fabric() -> RelayFabric {
         let mut fabric = RelayFabric::default();
-        fabric.enroll(Enrollment {
-            app: name("terminal"),
-            tenant: name("tenant-a"),
-            device: name("device-1"),
-            relay: RelayId::parse("relay-east").unwrap(),
-            generation: 1,
-            capabilities: BTreeSet::from(["echo".to_owned()]),
-            fresh_until_unix: 100,
-            capacity: 2,
-        });
+        fabric
+            .enroll(Enrollment {
+                app: name("terminal"),
+                tenant: name("tenant-a"),
+                device: name("device-1"),
+                relay: RelayId::parse("relay-east").unwrap(),
+                generation: 1,
+                capabilities: BTreeSet::from(["echo".to_owned()]),
+                fresh_until_unix: 100,
+                capacity: 2,
+            })
+            .unwrap();
         fabric
     }
 
@@ -330,6 +385,78 @@ mod tests {
         assert_eq!(
             fabric.select("terminal", 101).unwrap_err(),
             RelayDeny::Stale
+        );
+    }
+
+    #[test]
+    fn a_lower_generation_does_not_replace_enrollment() {
+        let mut fabric = fabric();
+        let mut older = Enrollment {
+            app: name("terminal"),
+            tenant: name("tenant-a"),
+            device: name("device-1"),
+            relay: RelayId::parse("relay-west").unwrap(),
+            generation: 1,
+            capabilities: BTreeSet::new(),
+            fresh_until_unix: 500,
+            capacity: 9,
+        };
+        assert_eq!(fabric.enroll(older.clone()), Err(RelayDeny::Stale));
+        older.generation = 0;
+        assert_eq!(fabric.enroll(older), Err(RelayDeny::Stale));
+        assert_eq!(
+            fabric
+                .route(
+                    "terminal",
+                    "terminal",
+                    "tenant-a",
+                    "device-1",
+                    "relay-east",
+                    "relay-east",
+                    50
+                )
+                .unwrap()
+                .generation,
+            1
+        );
+    }
+
+    #[test]
+    fn reserve_does_not_borrow_another_application_or_inflate_on_release() {
+        let mut fabric = RelayFabric::default();
+        fabric.offer(RelayOffer {
+            relay: RelayId::parse("relay-east").unwrap(),
+            app: name("terminal"),
+            fresh_until_unix: 100,
+            capacity: 1,
+        });
+        fabric.offer(RelayOffer {
+            relay: RelayId::parse("relay-other").unwrap(),
+            app: name("other-app"),
+            fresh_until_unix: 100,
+            capacity: 1,
+        });
+        assert_eq!(
+            fabric.reserve("terminal", 50).unwrap().as_str(),
+            "relay-east"
+        );
+        assert_eq!(fabric.reserve("terminal", 50), Err(RelayDeny::NoCapacity));
+        assert_eq!(
+            fabric.reserve("other-app", 50).unwrap().as_str(),
+            "relay-other"
+        );
+        assert_eq!(
+            fabric.release("terminal", "relay-other"),
+            Err(RelayDeny::Unknown)
+        );
+        fabric.release("terminal", "relay-east").unwrap();
+        assert_eq!(
+            fabric.reserve("terminal", 50).unwrap().as_str(),
+            "relay-east"
+        );
+        assert_eq!(
+            fabric.release("missing", "relay-east"),
+            Err(RelayDeny::Unknown)
         );
     }
 }

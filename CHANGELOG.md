@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+## CP-011 — 2026-12-10
+
+### Added
+
+- `mh-amf::workflow::plan_workflow` calls canonical AMF `WorkflowPlanner`.
+  A successful plan is not a run. `execute_plan` returns `Closed` and does
+  not call the AMF workflow runtime or dispatch adapter.
+- `RelayFabric::enroll` rejects a generation that is not strictly newer.
+- `RelayFabric::reserve` and `release` consume one unit inside one
+  application. A release without a hold does not add capacity.
+- `AgentDirectory::authorize_step` spends a budget only when the operation
+  is already a capability and the audit accepts the record. A full audit
+  leaves the budget unchanged.
+- `ResourceBudget::release` refuses to grow past the original ceiling.
+- `ControlPlane::publish_service` stores a digest advertisement. It is not
+  a grant. A down link does not return it.
+
+### Not included
+
+- ZERO execution, an ANP transport, two hosts, Terminal V4, a crash injected
+  inside an SSDB page, an OS installer. `Runtime::production()` stays refused.
+  `ANP_READY` stays false. The `zeroize` 1.9.1 / 1.8.2 pin conflict is not
+  overridden.
+
 ## CP-010 — 2026-12-10
 
 ### Added

@@ -681,8 +681,10 @@ dependencies = [
 name = "mh-sdk"
 version = "0.1.0"
 dependencies = [
+ "amf-contracts",
  "amf-core",
  "mh-agent",
+ "mh-amf",
  "mh-anp",
  "mh-central",
  "mh-contracts",

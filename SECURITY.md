@@ -7,7 +7,9 @@ issue containing a working bypass of Guard, relay trust, or session fencing.
 
 ## Current security state
 
-CP-010 is a laboratory checkpoint.
+CP-011 is a laboratory checkpoint. A workflow plan, a relay reservation, an
+agent step spend, and a service advertisement do not authorize remote
+execution.
 
 - No production data plane is implemented in this repository.
 - Laboratory QUIC and the hybrid TCP session use rustls and aws-lc. aws-lc

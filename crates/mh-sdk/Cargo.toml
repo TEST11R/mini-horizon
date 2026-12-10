@@ -7,10 +7,12 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+amf-contracts.workspace = true
 amf-core.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 mh-agent.workspace = true
+mh-amf.workspace = true
 mh-anp.workspace = true
 mh-central.workspace = true
 mh-contracts.workspace = true

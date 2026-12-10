@@ -7,6 +7,8 @@
 //! it is not a running engine. `open_ssdb` is the production constructor and
 //! fails closed when no connection file exists.
 
+pub mod workflow;
+
 use std::path::Path;
 use std::sync::Arc;
 

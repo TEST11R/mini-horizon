@@ -4,8 +4,24 @@ Native Rust composition runtime for application relays, sessions and
 destination authorization. Central Horizon is the optional control plane.
 Mini Horizon is the application-native engine.
 
-Checkpoint **CP-010** is a laboratory build. It is not production-approved
+Checkpoint **CP-011** is a laboratory build. It is not production-approved
 and it does not satisfy the full two-host acceptance gate.
+
+## What is real in CP-011
+
+CP-010 remains, plus:
+
+- Canonical AMF `WorkflowPlanner` orders a definition. Cycles, writes without
+  exact approval, and foreign tenants are rejected by that planner.
+  `execute_plan` stays closed. The AMF workflow runtime is not called.
+- Relay enrollment rejects a generation that is not newer. A reservation
+  stays inside one application. Releasing a unit that was not held does not
+  add capacity.
+- An agent step spends budget only for a capability the agent already has.
+  A full audit does not spend. A resource budget cannot be released past
+  what is held.
+- A central service advertisement is a digest, not a grant. It is not
+  returned when the control link is down.
 
 ## What is real in CP-010
 

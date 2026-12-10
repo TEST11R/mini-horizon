@@ -1,5 +1,5 @@
 {
-  "checkpoint": "CP-010",
+  "checkpoint": "CP-011",
   "section": 17,
   "name": "two-host end-to-end acceptance",
   "satisfied": false,
@@ -46,7 +46,8 @@
     "while a client was still inside an insert loop, the ssdb process was killed. After restart the already-authorized nonce stayed denied. Each later grant was either absent or a complete one-use row. Not a torn page. Not an engine qualification.",
     "an in-memory agent audit at capacity refused the next registration and did not revoke the existing agent",
     "CP-008 branch evidence: srv22075 and srv22073 mutually pinned hybrid QUIC, two inert streams, explicit classical rejection and both wrong-certificate rejections; combined CP-009 tree not rerun.",
-    "CP-010 in-process canonical PreAuthNegotiation reached an opaque proof and rejected Ready because the identity construction is unreviewed. No socket was opened. ANP_READY stayed false. A tenant group join did not add capabilities, and a full audit did not insert the membership."
+    "CP-010 in-process canonical PreAuthNegotiation reached an opaque proof and rejected Ready because the identity construction is unreviewed. No socket was opened. ANP_READY stayed false. A tenant group join did not add capabilities, and a full audit did not insert the membership.",
+    "CP-011 called AMF WorkflowPlanner. A cycle, a write without exact approval, and a foreign tenant were rejected. execute_plan stayed closed. A relay reservation did not use another application's capacity, and a lower generation did not replace enrollment. An agent step spend was refused when the capability was missing or the audit was full. A service advertisement was not returned after the link dropped."
   ],
   "not_demonstrated": [
     "hybrid transport replacing the laboratory listener and canonical ANP",

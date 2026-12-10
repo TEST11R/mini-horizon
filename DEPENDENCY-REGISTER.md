@@ -1,6 +1,6 @@
 # Dependency register
 
-CP-010 direct dependencies. Transitive crates are locked in `Cargo.lock`. No new crate was added. `anp-core` is now called for draft control, not only for the release-gate constant.
+CP-011 direct dependencies. Transitive crates are locked in `Cargo.lock`. No new upstream crate was added. `mh-sdk` now depends on `mh-amf` and `amf-contracts`, which were already in the workspace. `WorkflowPlanner` is called. `workflow_runtime` is not.
 
 | Crate | Source | Role | Patch | Crypto | Decision |
 | --- | --- | --- | --- | --- | --- |

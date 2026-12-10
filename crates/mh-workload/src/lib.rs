@@ -320,6 +320,8 @@ impl Scheduler {
 /// Placement budget. Reserving capacity does not grant execution authority.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ResourceBudget {
+    cpu_cap: u32,
+    memory_cap: u32,
     cpu_millis: u32,
     memory_mib: u32,
 }
@@ -327,6 +329,8 @@ pub struct ResourceBudget {
 impl ResourceBudget {
     pub const fn new(cpu_millis: u32, memory_mib: u32) -> Self {
         Self {
+            cpu_cap: cpu_millis,
+            memory_cap: memory_mib,
             cpu_millis,
             memory_mib,
         }
@@ -338,6 +342,19 @@ impl ResourceBudget {
         }
         self.cpu_millis -= cpu_millis;
         self.memory_mib -= memory_mib;
+        Ok(())
+    }
+
+    /// Return reserved units. Releasing more than is currently held fails
+    /// and leaves the budget unchanged.
+    pub fn release(&mut self, cpu_millis: u32, memory_mib: u32) -> Result<(), WorkError> {
+        let held_cpu = self.cpu_cap.saturating_sub(self.cpu_millis);
+        let held_memory = self.memory_cap.saturating_sub(self.memory_mib);
+        if cpu_millis > held_cpu || memory_mib > held_memory {
+            return Err(WorkError::Quota);
+        }
+        self.cpu_millis += cpu_millis;
+        self.memory_mib += memory_mib;
         Ok(())
     }
 }
@@ -445,5 +462,10 @@ mod tests {
         assert_eq!(budget.try_reserve(70, 1), Err(WorkError::Quota));
         budget.try_reserve(60, 48).unwrap();
         assert_eq!(budget.try_reserve(1, 1), Err(WorkError::Quota));
+        assert_eq!(budget.release(101, 0), Err(WorkError::Quota));
+        assert_eq!(budget.release(0, 65), Err(WorkError::Quota));
+        budget.release(100, 64).unwrap();
+        assert_eq!(budget.release(1, 0), Err(WorkError::Quota));
+        budget.try_reserve(100, 64).unwrap();
     }
 }

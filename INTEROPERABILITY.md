@@ -15,6 +15,9 @@ nonce consumption on the SSDB backend path.
 
 A published `ServiceCatalogue` record is not submitted to Guard.
 
+`WorkflowPlanner::plan` is the canonical planner. Mini Horizon does not
+start `workflow_runtime` or `workflow_dispatch`. A plan is not a grant.
+
 ## ANP
 
 CP-010 builds canonical draft frames in process with `anp-core` at

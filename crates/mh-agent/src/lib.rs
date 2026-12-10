@@ -211,6 +211,36 @@ impl AgentDirectory {
         Ok(())
     }
 
+    /// A step name must already be a capability. The spend is audited.
+    /// A full audit or a zero cost does not change the budget.
+    pub fn authorize_step(
+        &mut self,
+        agent: &str,
+        operation: &str,
+        cost: u32,
+    ) -> Result<(), AgentError> {
+        if cost == 0 || operation.is_empty() {
+            return Err(AgentError::Denied);
+        }
+        let remaining = {
+            let record = self.agents.get(agent).ok_or(AgentError::Unknown)?;
+            if record.revoked {
+                return Err(AgentError::Revoked);
+            }
+            if !record.capabilities.contains(operation) {
+                return Err(AgentError::Denied);
+            }
+            if record.budget_remaining < cost {
+                return Err(AgentError::Budget);
+            }
+            record.budget_remaining
+        };
+        self.push_audit(agent, "step")?;
+        let record = self.agents.get_mut(agent).expect("agent present");
+        record.budget_remaining = remaining - cost;
+        Ok(())
+    }
+
     pub fn audit_log(&self) -> &[AuditEvent] {
         &self.audit
     }
@@ -340,6 +370,50 @@ mod tests {
         assert_eq!(
             dir.active_members("tenant-a", "desk"),
             Err(AgentError::Unknown)
+        );
+    }
+
+    #[test]
+    fn step_authority_does_not_spend_when_the_audit_or_capability_refuses() {
+        let mut dir = AgentDirectory::with_audit_capacity(1);
+        dir.register(agent()).unwrap();
+        assert_eq!(
+            dir.authorize_step("planner", "admin", 1),
+            Err(AgentError::Denied)
+        );
+        assert_eq!(
+            dir.authorize_step("planner", "echo", 0),
+            Err(AgentError::Denied)
+        );
+        assert_eq!(
+            dir.present("planner", 1, 12, 20, 5)
+                .unwrap()
+                .budget_remaining,
+            2
+        );
+        assert_eq!(
+            dir.authorize_step("planner", "echo", 1),
+            Err(AgentError::AuditFull)
+        );
+        assert_eq!(
+            dir.present("planner", 1, 12, 20, 5)
+                .unwrap()
+                .budget_remaining,
+            2
+        );
+        let mut room = AgentDirectory::default();
+        room.register(agent()).unwrap();
+        room.authorize_step("planner", "echo", 1).unwrap();
+        assert_eq!(
+            room.present("planner", 1, 12, 20, 5)
+                .unwrap()
+                .budget_remaining,
+            1
+        );
+        room.revoke("planner").unwrap();
+        assert_eq!(
+            room.authorize_step("planner", "echo", 1),
+            Err(AgentError::Revoked)
         );
     }
 }

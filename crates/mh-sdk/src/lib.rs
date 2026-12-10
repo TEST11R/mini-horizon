@@ -182,4 +182,76 @@ mod tests {
         assert!(!runtime.two_host_accepted());
         assert!(matches!(Runtime::production(), Err(SdkError::NotQualified)));
     }
+
+    #[test]
+    fn a_planned_workflow_does_not_execute_or_widen_the_agent() {
+        use amf_contracts::Identifier;
+        use amf_core::services::{ServiceKind, ServiceSpec};
+        use amf_core::workflow::{
+            ApprovalRequirement, StepEffect, WorkflowDefinition, WorkflowStep,
+        };
+        use mh_amf::workflow::{execute_plan, plan_workflow, ExecutionRefusal};
+
+        let id = |value: &str| Identifier::parse(value).unwrap();
+        let mut registry = amf_core::services::ServiceRegistry::default();
+        registry
+            .register(ServiceSpec {
+                service_id: id("desk"),
+                kind: ServiceKind::Custom,
+                tenant_id: id("tenant-a"),
+                app_router_id: id("router-a"),
+                operations: vec!["echo".into()],
+                write_operations: Vec::new(),
+                max_payload_bytes: 4096,
+                max_result_bytes: 4096,
+            })
+            .unwrap();
+        let plan = plan_workflow(
+            &WorkflowDefinition {
+                tenant: id("tenant-a"),
+                app_router: id("router-a"),
+                workflow_id: id("daily"),
+                revision: 1,
+                trigger_event: id("tick"),
+                steps: vec![WorkflowStep {
+                    step_id: id("once"),
+                    service_id: id("desk"),
+                    operation: id("echo"),
+                    depends_on: Vec::new(),
+                    effect: StepEffect::Read,
+                    approval: ApprovalRequirement::None,
+                    max_attempts: 1,
+                    timeout_seconds: 30,
+                    max_input_bytes: 64,
+                    max_output_bytes: 64,
+                }],
+            },
+            &registry,
+        )
+        .unwrap();
+        assert_eq!(execute_plan(&plan), Err(ExecutionRefusal::Closed));
+        let mut runtime = Runtime::laboratory(DeploymentMode::Embedded);
+        runtime
+            .agents
+            .register(mh_agent::Agent {
+                id: mh_agent::AgentId::parse("planner").unwrap(),
+                kind: mh_contracts::IdentityKind::Agent,
+                tenant: mh_contracts::BoundedName::parse("tenant-a").unwrap(),
+                capabilities: std::collections::BTreeSet::from(["echo".to_owned()]),
+                credential_version: 1,
+                revoked: false,
+                budget_remaining: 1,
+                last_seen_unix: 10,
+            })
+            .unwrap();
+        runtime.agents.authorize_step("planner", "echo", 1).unwrap();
+        assert_eq!(
+            runtime.agents.authorize_step("planner", "admin", 1),
+            Err(mh_agent::AgentError::Denied)
+        );
+        assert_eq!(
+            runtime.authorize_remote(RemoteEffect::Command),
+            Err(SdkError::DestinationDenied)
+        );
+    }
 }
