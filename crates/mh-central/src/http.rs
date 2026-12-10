@@ -145,10 +145,14 @@ fn dispatch(request: &str, plane: &Mutex<ControlPlane>) -> String {
             Err(()) => reply(400, r#"{"error":"invalid-app"}"#),
         },
         ("POST", "/v1/policy") => match parse_policy(body) {
-            Ok(policy) => {
-                guard.publish_policy(policy);
-                reply(201, r#"{"published":true}"#)
-            }
+            Ok(policy) => match guard.publish_policy(policy) {
+                Ok(()) => reply(201, r#"{"published":true}"#),
+                Err(CentralError::Stale) => reply(409, r#"{"error":"stale"}"#),
+                Err(CentralError::Malformed) => reply(400, r#"{"error":"malformed"}"#),
+                Err(CentralError::UnknownApplication) => reply(404, r#"{"error":"unknown"}"#),
+                Err(CentralError::UnknownPeer) => reply(404, r#"{"error":"unknown-peer"}"#),
+                Err(CentralError::Unavailable) => reply(409, r#"{"error":"unavailable"}"#),
+            },
             Err(()) => reply(400, r#"{"error":"invalid-policy"}"#),
         },
         ("POST", "/v1/link") => match body.contains("\"up\":false") {
@@ -362,6 +366,16 @@ mod tests {
         )
         .await;
         assert!(published.starts_with("HTTP/1.1 201"), "{published}");
+
+        let older = exchange(
+            addr,
+            "POST",
+            "/v1/policy",
+            r#"{"namespace":"terminal","version":3,"relays":["relay-west"],"fetched_at_unix":100,"ttl_secs":10}"#,
+        )
+        .await;
+        assert!(older.starts_with("HTTP/1.1 409"), "{older}");
+        assert!(older.contains("\"error\":\"stale\""), "{older}");
 
         let up = exchange(addr, "POST", "/v1/link", r#"{"up":true}"#).await;
         assert!(up.contains("\"up\":true"));

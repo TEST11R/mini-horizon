@@ -1,11 +1,12 @@
 # Architecture
 
-CP-011 status: composition runtime, laboratory link, laboratory QUIC, hybrid
+CP-012 status: composition runtime, laboratory link, laboratory QUIC, hybrid
 TLS used by horizon-mcp, in-process canonical ANP draft control that stops
-before an unreviewed proof, an AMF workflow plan that is not executed, one
-optional SSDB process, ML-DSA-65 release signatures, loopback inspection, and
-an authenticated sidecar socket. Not a qualified network plane. `ANP_READY`
-is false, so no ANP transport is open.
+before an unreviewed proof, an AMF workflow plan that is not executed,
+generation-fenced central policy and relay offers, one optional SSDB process,
+ML-DSA-65 release signatures, loopback inspection, and an authenticated
+sidecar socket. Not a qualified network plane. `ANP_READY` is false, so no
+ANP transport is open.
 
 ```text
 application
@@ -16,11 +17,11 @@ mh-sdk  (embedded / sidecar / federated mode flag)
     +-- mh-profile   negotiate; naming hybrid is still HybridUnwired
     +-- mh-hybrid    rustls/aws-lc; horizon-mcp uses it; not ANP
     +-- mh-quic      laboratory QUIC on one loopback; not ANP
-    +-- mh-session   generation, heartbeat priority, quotas, backoff, reconnect schedule
-    +-- mh-relay     enrollment generation, explicit trust, in-app reserve
-    +-- mh-agent     credentials, tenant-scoped groups, step spend
-    +-- mh-workload  local leases; release only held units; off-box refused
-    +-- mh-central   fresh policy or fail closed; service digests are not grants
+    +-- mh-session   generation, heartbeat priority, quotas, backoff, reconnect schedule, stale-heartbeat close
+    +-- mh-relay     enrollment and offer generations, explicit trust, in-app reserve
+    +-- mh-agent     credentials, tenant-scoped groups, audited leave, step spend
+    +-- mh-workload  local leases; cancel cascades to blocked dependents; off-box refused
+    +-- mh-central   fresh policy or fail closed; older revisions rejected; service digests are not grants
     +-- mh-sidecar   authenticated loopback; execute opcode refused
     +-- mh-effect    filesystem and command stay closed
     +-- mh-amf       calls AMF DurableGuard, ServiceCatalogue, and WorkflowPlanner

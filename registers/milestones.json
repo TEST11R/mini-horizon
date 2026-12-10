@@ -1,5 +1,5 @@
 {
-  "checkpoint": "CP-011",
+  "checkpoint": "CP-012",
   "qualified": false,
   "production_approved": false,
   "two_host_acceptance": false,
@@ -31,7 +31,7 @@
       "name": "Multiplexed streams and relay pools",
       "status": "partial",
       "qualified": false,
-      "notes": "Stream quota, AMF StreamReceiver order and half-close, relay trust denial, relay failover inside one application, and two logical streams on one laboratory TCP connection are tested. CP-011 reserve and release stay inside one application, and a lower enrollment generation does not replace the current record. CP-007 adds one loopback QUIC connection: a ping, two independent bidirectional streams, and rejection of a classical X25519 client. QUIC Initial packets use AES-128-GCM because RFC 9001 requires it; that suite is not offered in the handshake. The handshake stays X25519MLKEM768 and AES-256-GCM. This is not canonical ANP and not multi-host."
+      "notes": "Stream quota, AMF StreamReceiver order and half-close, relay trust denial, relay failover inside one application, and two logical streams on one laboratory TCP connection are tested. CP-011 reserve and release stay inside one application, and a lower enrollment generation does not replace the current record. CP-007 adds one loopback QUIC connection: a ping, two independent bidirectional streams, and rejection of a classical X25519 client. QUIC Initial packets use AES-128-GCM because RFC 9001 requires it; that suite is not offered in the handshake. The handshake stays X25519MLKEM768 and AES-256-GCM. This is not canonical ANP and not multi-host. CP-012 rejects an equal or older relay-offer generation and refuses a newer offer while a hold is outstanding. A finished laboratory stream can be retired so the slot is reusable, and the retired id cannot be opened again."
     },
     {
       "id": "M04",
@@ -45,14 +45,14 @@
       "name": "MCP and agent lifecycle",
       "status": "partial",
       "qualified": false,
-      "notes": "Agent credentials, budgets and non-expansion are tested. A full in-memory audit refuses the next register or revoke and leaves the previous record unchanged. CP-010 join_group is tenant-scoped and audited. A full audit does not insert the membership, and membership does not add capabilities. CP-011 authorize_step spends only an existing capability and does not spend when the audit is full. A revoked member stays recorded and is omitted from the active set. MCP gateway stays in amf-core and is linked, not reimplemented. bind_remote_mcp refuses even if the caller claims TLS. No remote MCP acceptance. Full multi-connector lifecycle is M14."
+      "notes": "Agent credentials, budgets and non-expansion are tested. A full in-memory audit refuses the next register or revoke and leaves the previous record unchanged. CP-010 join_group is tenant-scoped and audited. A full audit does not insert the membership, and membership does not add capabilities. CP-011 authorize_step spends only an existing capability and does not spend when the audit is full. A revoked member stays recorded and is omitted from the active set. MCP gateway stays in amf-core and is linked, not reimplemented. bind_remote_mcp refuses even if the caller claims TLS. No remote MCP acceptance. Full multi-connector lifecycle is M14. CP-012 leave_group is audited. A full audit does not remove the member. Leaving does not change capabilities or budget."
     },
     {
       "id": "M06",
       "name": "Distributed workload execution",
       "status": "partial",
       "qualified": false,
-      "notes": "Local scheduler: priority, dependencies, generation-fenced leases, idempotency, cancellation, destination permit. CP-011 release returns only units that are currently held. Off-box dispatch returns RemoteUnqualified even when a permit is passed. AMF WorkflowPlanner can order a definition. execute_plan stays closed and does not call the workflow runtime. Not distributed and not ZERO."
+      "notes": "Local scheduler: priority, dependencies, generation-fenced leases, idempotency, cancellation, destination permit. CP-011 release returns only units that are currently held. Off-box dispatch returns RemoteUnqualified even when a permit is passed. AMF WorkflowPlanner can order a definition. execute_plan stays closed and does not call the workflow runtime. Not distributed and not ZERO. CP-012 cancelling or exhausting a dependency cancels blocked dependents. A claim skips queue entries that are no longer ready. Off-box dispatch stays RemoteUnqualified."
     },
     {
       "id": "M07",
@@ -66,7 +66,7 @@
       "name": "Central registration and federation",
       "status": "partial",
       "qualified": false,
-      "notes": "Fresh policy fails closed when the link is down or stale, including through the loopback inspection API. Peer membership is metadata: an unknown peer is denied, and a registered peer is not reused after the link drops. CP-011 service advertisements are digests, not grants, and are not returned when the link is down. No distributed network management service is deployed."
+      "notes": "Fresh policy fails closed when the link is down or stale, including through the loopback inspection API. Peer membership is metadata: an unknown peer is denied, and a registered peer is not reused after the link drops. CP-011 service advertisements are digests, not grants, and are not returned when the link is down. No distributed network management service is deployed. CP-012 rejects a policy version or service revision that is not newer, including through the loopback inspection API. Revoking a peer removes membership and leaves the route. Withdrawing a service drops the digest and does not create a grant."
     },
     {
       "id": "M09",

@@ -254,4 +254,115 @@ mod tests {
             Err(SdkError::DestinationDenied)
         );
     }
+
+    #[test]
+    fn local_fences_do_not_open_remote_execution() {
+        use mh_central::{AppRegistration, FreshPolicy, RoutePolicy, ServiceAdvertisement};
+        use mh_contracts::BoundedName;
+        use mh_relay::{RelayDeny, RelayId, RelayOffer};
+        use mh_session::{LaboratorySession, SessionError};
+        use mh_workload::{JobState, WorkError};
+        use std::collections::BTreeSet;
+
+        let mut runtime = Runtime::laboratory(DeploymentMode::Embedded);
+        runtime.central.set_link(true);
+        runtime.central.register_app(AppRegistration {
+            namespace: BoundedName::parse("terminal").unwrap(),
+            owner: BoundedName::parse("arcum").unwrap(),
+            revision: 1,
+        });
+        runtime
+            .central
+            .publish_policy(FreshPolicy {
+                route: RoutePolicy {
+                    namespace: BoundedName::parse("terminal").unwrap(),
+                    version: 2,
+                    relays: vec!["relay-east".to_owned()],
+                },
+                fetched_at_unix: 10,
+                ttl_secs: 30,
+            })
+            .unwrap();
+        assert_eq!(
+            runtime.central.publish_policy(FreshPolicy {
+                route: RoutePolicy {
+                    namespace: BoundedName::parse("terminal").unwrap(),
+                    version: 1,
+                    relays: vec!["relay-west".to_owned()],
+                },
+                fetched_at_unix: 10,
+                ttl_secs: 30,
+            }),
+            Err(mh_central::CentralError::Stale)
+        );
+        assert_eq!(
+            runtime
+                .central
+                .fresh_policy("terminal", 12)
+                .unwrap()
+                .version,
+            2
+        );
+        let digest = "ab".repeat(32);
+        runtime
+            .central
+            .publish_service(ServiceAdvertisement {
+                namespace: BoundedName::parse("terminal").unwrap(),
+                service: BoundedName::parse("echo").unwrap(),
+                revision: 1,
+                digest_hex: digest,
+                fetched_at_unix: 10,
+                ttl_secs: 30,
+            })
+            .unwrap();
+        assert!(!mh_central::ControlPlane::service_advertisement_is_grant());
+
+        runtime
+            .relay
+            .offer(RelayOffer {
+                relay: RelayId::parse("relay-east").unwrap(),
+                app: BoundedName::parse("terminal").unwrap(),
+                fresh_until_unix: 100,
+                capacity: 1,
+                generation: 2,
+            })
+            .unwrap();
+        assert_eq!(
+            runtime.relay.offer(RelayOffer {
+                relay: RelayId::parse("relay-east").unwrap(),
+                app: BoundedName::parse("terminal").unwrap(),
+                fresh_until_unix: 100,
+                capacity: 8,
+                generation: 1,
+            }),
+            Err(RelayDeny::Stale)
+        );
+
+        runtime
+            .scheduler
+            .register_worker(mh_workload::WorkerId::parse("worker-a").unwrap());
+        let parent = runtime.scheduler.submit(1, BTreeSet::new(), 1);
+        let child = runtime.scheduler.submit(1, BTreeSet::from([parent]), 1);
+        runtime.scheduler.cancel(parent).unwrap();
+        assert_eq!(runtime.scheduler.state(child), Some(JobState::Cancelled));
+        assert_eq!(
+            runtime.scheduler.dispatch_off_box(true),
+            Err(WorkError::RemoteUnqualified)
+        );
+
+        let mut session = LaboratorySession::new(5, 2);
+        session.beat(10).unwrap();
+        session.open_stream(1, 12).unwrap();
+        assert_eq!(
+            session.open_stream(2, 30),
+            Err(SessionError::HeartbeatStale)
+        );
+        assert!(session.is_closed());
+        assert!(!runtime.two_host_accepted());
+        assert!(matches!(Runtime::production(), Err(SdkError::NotQualified)));
+        assert_eq!(
+            runtime.authorize_remote(RemoteEffect::Filesystem),
+            Err(SdkError::DestinationDenied)
+        );
+    }
 }

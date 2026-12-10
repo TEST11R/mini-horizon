@@ -51,6 +51,7 @@ pub struct RelayOffer {
     pub app: BoundedName,
     pub fresh_until_unix: u64,
     pub capacity: u32,
+    pub generation: u64,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -120,8 +121,30 @@ impl RelayFabric {
         Ok(enrollment)
     }
 
-    pub fn offer(&mut self, offer: RelayOffer) {
+    /// Record an offer. Generation zero is rejected. An equal or older
+    /// generation for the same application and relay is rejected and leaves
+    /// the current capacity in place. A newer generation is refused while a
+    /// hold is outstanding so a replacement cannot drop a reservation.
+    pub fn offer(&mut self, offer: RelayOffer) -> Result<(), RelayDeny> {
+        if offer.generation == 0 {
+            return Err(RelayDeny::Stale);
+        }
+        let key = hold_key(offer.app.as_str(), offer.relay.as_str());
+        if let Some(index) = self.offers.iter().position(|existing| {
+            existing.app.as_str() == offer.app.as_str()
+                && existing.relay.as_str() == offer.relay.as_str()
+        }) {
+            if offer.generation <= self.offers[index].generation {
+                return Err(RelayDeny::Stale);
+            }
+            if self.held.get(&key).copied().unwrap_or(0) > 0 {
+                return Err(RelayDeny::Unavailable);
+            }
+            self.offers[index] = offer;
+            return Ok(());
+        }
         self.offers.push(offer);
+        Ok(())
     }
 
     pub fn mark_unavailable(&mut self, relay: &str) {
@@ -342,24 +365,33 @@ mod tests {
     #[test]
     fn selection_fails_over_inside_one_application() {
         let mut fabric = RelayFabric::default();
-        fabric.offer(RelayOffer {
-            relay: RelayId::parse("relay-east").unwrap(),
-            app: name("terminal"),
-            fresh_until_unix: 100,
-            capacity: 1,
-        });
-        fabric.offer(RelayOffer {
-            relay: RelayId::parse("relay-west").unwrap(),
-            app: name("terminal"),
-            fresh_until_unix: 100,
-            capacity: 4,
-        });
-        fabric.offer(RelayOffer {
-            relay: RelayId::parse("relay-other").unwrap(),
-            app: name("other-app"),
-            fresh_until_unix: 100,
-            capacity: 9,
-        });
+        fabric
+            .offer(RelayOffer {
+                relay: RelayId::parse("relay-east").unwrap(),
+                app: name("terminal"),
+                fresh_until_unix: 100,
+                capacity: 1,
+                generation: 1,
+            })
+            .unwrap();
+        fabric
+            .offer(RelayOffer {
+                relay: RelayId::parse("relay-west").unwrap(),
+                app: name("terminal"),
+                fresh_until_unix: 100,
+                capacity: 4,
+                generation: 1,
+            })
+            .unwrap();
+        fabric
+            .offer(RelayOffer {
+                relay: RelayId::parse("relay-other").unwrap(),
+                app: name("other-app"),
+                fresh_until_unix: 100,
+                capacity: 9,
+                generation: 1,
+            })
+            .unwrap();
         assert_eq!(
             fabric.select("terminal", 50).unwrap().relay.as_str(),
             "relay-west"
@@ -424,18 +456,24 @@ mod tests {
     #[test]
     fn reserve_does_not_borrow_another_application_or_inflate_on_release() {
         let mut fabric = RelayFabric::default();
-        fabric.offer(RelayOffer {
-            relay: RelayId::parse("relay-east").unwrap(),
-            app: name("terminal"),
-            fresh_until_unix: 100,
-            capacity: 1,
-        });
-        fabric.offer(RelayOffer {
-            relay: RelayId::parse("relay-other").unwrap(),
-            app: name("other-app"),
-            fresh_until_unix: 100,
-            capacity: 1,
-        });
+        fabric
+            .offer(RelayOffer {
+                relay: RelayId::parse("relay-east").unwrap(),
+                app: name("terminal"),
+                fresh_until_unix: 100,
+                capacity: 1,
+                generation: 1,
+            })
+            .unwrap();
+        fabric
+            .offer(RelayOffer {
+                relay: RelayId::parse("relay-other").unwrap(),
+                app: name("other-app"),
+                fresh_until_unix: 100,
+                capacity: 1,
+                generation: 1,
+            })
+            .unwrap();
         assert_eq!(
             fabric.reserve("terminal", 50).unwrap().as_str(),
             "relay-east"
@@ -458,5 +496,66 @@ mod tests {
             fabric.release("missing", "relay-east"),
             Err(RelayDeny::Unknown)
         );
+    }
+
+    #[test]
+    fn a_lower_offer_generation_does_not_replace_capacity() {
+        let mut fabric = RelayFabric::default();
+        fabric
+            .offer(RelayOffer {
+                relay: RelayId::parse("relay-east").unwrap(),
+                app: name("terminal"),
+                fresh_until_unix: 100,
+                capacity: 2,
+                generation: 3,
+            })
+            .unwrap();
+        assert_eq!(
+            fabric.offer(RelayOffer {
+                relay: RelayId::parse("relay-east").unwrap(),
+                app: name("terminal"),
+                fresh_until_unix: 100,
+                capacity: 9,
+                generation: 3,
+            }),
+            Err(RelayDeny::Stale)
+        );
+        assert_eq!(
+            fabric.offer(RelayOffer {
+                relay: RelayId::parse("relay-east").unwrap(),
+                app: name("terminal"),
+                fresh_until_unix: 100,
+                capacity: 9,
+                generation: 0,
+            }),
+            Err(RelayDeny::Stale)
+        );
+        assert_eq!(fabric.select("terminal", 50).unwrap().capacity, 2);
+        assert_eq!(
+            fabric.reserve("terminal", 50).unwrap().as_str(),
+            "relay-east"
+        );
+        assert_eq!(
+            fabric.offer(RelayOffer {
+                relay: RelayId::parse("relay-east").unwrap(),
+                app: name("terminal"),
+                fresh_until_unix: 100,
+                capacity: 9,
+                generation: 4,
+            }),
+            Err(RelayDeny::Unavailable)
+        );
+        assert_eq!(fabric.select("terminal", 50).unwrap().capacity, 1);
+        fabric.release("terminal", "relay-east").unwrap();
+        fabric
+            .offer(RelayOffer {
+                relay: RelayId::parse("relay-east").unwrap(),
+                app: name("terminal"),
+                fresh_until_unix: 100,
+                capacity: 4,
+                generation: 4,
+            })
+            .unwrap();
+        assert_eq!(fabric.select("terminal", 50).unwrap().capacity, 4);
     }
 }

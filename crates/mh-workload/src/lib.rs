@@ -165,11 +165,17 @@ impl Scheduler {
         if self.leased >= self.max_leased {
             return Err(WorkError::Quota);
         }
-        let ranked = self.queue.pop().ok_or(WorkError::Unknown)?;
+        let ranked = loop {
+            let ranked = self.queue.pop().ok_or(WorkError::Unknown)?;
+            let ready = self
+                .jobs
+                .get(&ranked.id)
+                .is_some_and(|job| job.state == JobState::Ready);
+            if ready {
+                break ranked;
+            }
+        };
         let job = self.jobs.get_mut(&ranked.id).ok_or(WorkError::Unknown)?;
-        if job.state != JobState::Ready {
-            return Err(WorkError::Busy);
-        }
         job.state = JobState::Leased;
         job.attempts = job.attempts.saturating_add(1);
         self.leased = self.leased.saturating_add(1);
@@ -242,6 +248,7 @@ impl Scheduler {
         let record = self.jobs.get_mut(&job).ok_or(WorkError::Unknown)?;
         if record.attempts >= record.max_attempts {
             record.state = JobState::Failed;
+            self.cancel_unreachable();
             return Err(WorkError::AttemptsExhausted);
         }
         record.state = JobState::Ready;
@@ -251,11 +258,11 @@ impl Scheduler {
     }
 
     pub fn cancel(&mut self, job: JobId) -> Result<(), WorkError> {
-        let record = self.jobs.get_mut(&job).ok_or(WorkError::Unknown)?;
-        record.state = JobState::Cancelled;
-        if self.leases.remove(&job).is_some() {
-            self.leased = self.leased.saturating_sub(1);
+        if !self.jobs.contains_key(&job) {
+            return Err(WorkError::Unknown);
         }
+        self.mark_cancelled(job);
+        self.cancel_unreachable();
         Ok(())
     }
 
@@ -312,6 +319,40 @@ impl Scheduler {
                     let priority = job.priority;
                     self.enqueue(id, priority);
                 }
+            }
+        }
+    }
+
+    fn mark_cancelled(&mut self, job: JobId) {
+        if let Some(record) = self.jobs.get_mut(&job) {
+            record.state = JobState::Cancelled;
+        }
+        if self.leases.remove(&job).is_some() {
+            self.leased = self.leased.saturating_sub(1);
+        }
+    }
+
+    /// A blocked job whose dependency has failed or been cancelled cannot run.
+    fn cancel_unreachable(&mut self) {
+        loop {
+            let doomed: Vec<JobId> = self
+                .jobs
+                .values()
+                .filter(|job| {
+                    job.state == JobState::Blocked
+                        && job.deps.iter().any(|dep| {
+                            self.jobs.get(dep).is_some_and(|parent| {
+                                matches!(parent.state, JobState::Cancelled | JobState::Failed)
+                            })
+                        })
+                })
+                .map(|job| job.id)
+                .collect();
+            if doomed.is_empty() {
+                break;
+            }
+            for id in doomed {
+                self.mark_cancelled(id);
             }
         }
     }
@@ -467,5 +508,35 @@ mod tests {
         budget.release(100, 64).unwrap();
         assert_eq!(budget.release(1, 0), Err(WorkError::Quota));
         budget.try_reserve(100, 64).unwrap();
+    }
+
+    #[test]
+    fn cancelling_or_failing_a_dependency_cancels_blocked_work() {
+        let mut sched = Scheduler::new(2);
+        sched.register_worker(WorkerId::parse("worker-a").unwrap());
+        let parent = sched.submit(1, BTreeSet::new(), 1);
+        let child = sched.submit(1, BTreeSet::from([parent]), 1);
+        let grandchild = sched.submit(1, BTreeSet::from([child]), 1);
+        let other = sched.submit(3, BTreeSet::new(), 1);
+        sched.cancel(parent).unwrap();
+        assert_eq!(sched.state(parent), Some(JobState::Cancelled));
+        assert_eq!(sched.state(child), Some(JobState::Cancelled));
+        assert_eq!(sched.state(grandchild), Some(JobState::Cancelled));
+        let lease = sched.claim("worker-a", 1, 1, 5).unwrap();
+        assert_eq!(lease.job, other);
+        assert_eq!(sched.cancel(JobId(99)), Err(WorkError::Unknown));
+
+        let mut retry = Scheduler::new(2);
+        retry.register_worker(WorkerId::parse("worker-a").unwrap());
+        let once = retry.submit(1, BTreeSet::new(), 1);
+        let waiting = retry.submit(1, BTreeSet::from([once]), 1);
+        let held = retry.claim("worker-a", 4, 1, 5).unwrap();
+        assert_eq!(
+            retry.fail(once, held.generation),
+            Err(WorkError::AttemptsExhausted)
+        );
+        assert_eq!(retry.state(once), Some(JobState::Failed));
+        assert_eq!(retry.state(waiting), Some(JobState::Cancelled));
+        assert_eq!(retry.claim("worker-a", 5, 1, 5), Err(WorkError::Unknown));
     }
 }

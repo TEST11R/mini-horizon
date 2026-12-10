@@ -86,9 +86,18 @@ impl ControlPlane {
         self.apps.insert(app.namespace.as_str().to_owned(), app);
     }
 
-    pub fn publish_policy(&mut self, policy: FreshPolicy) {
-        self.policy
-            .insert(policy.route.namespace.as_str().to_owned(), policy);
+    pub fn publish_policy(&mut self, policy: FreshPolicy) -> Result<(), CentralError> {
+        if policy.route.version == 0 {
+            return Err(CentralError::Malformed);
+        }
+        let key = policy.route.namespace.as_str().to_owned();
+        if let Some(existing) = self.policy.get(&key) {
+            if policy.route.version <= existing.route.version {
+                return Err(CentralError::Stale);
+            }
+        }
+        self.policy.insert(key, policy);
+        Ok(())
     }
 
     pub fn fresh_policy(
@@ -136,6 +145,15 @@ impl ControlPlane {
         Ok(route)
     }
 
+    /// Membership metadata only. Removing a peer does not delete policy and
+    /// does not authorize anything that remains.
+    pub fn revoke_peer(&mut self, namespace: &str, host: &str) -> Result<(), CentralError> {
+        if self.peers.remove(&peer_key(namespace, host)).is_none() {
+            return Err(CentralError::UnknownPeer);
+        }
+        Ok(())
+    }
+
     /// Catalogue metadata. This is not an AMF grant and not an execution permit.
     pub const fn service_advertisement_is_grant() -> bool {
         false
@@ -155,7 +173,25 @@ impl ControlPlane {
             advertisement.namespace.as_str(),
             advertisement.service.as_str(),
         );
+        if let Some(existing) = self.services.get(&key) {
+            if advertisement.revision <= existing.revision {
+                return Err(CentralError::Stale);
+            }
+        }
         self.services.insert(key, advertisement);
+        Ok(())
+    }
+
+    /// Drop a catalogue digest. This does not revoke an AMF grant, because
+    /// the advertisement never was one.
+    pub fn withdraw_service(&mut self, namespace: &str, service: &str) -> Result<(), CentralError> {
+        if self
+            .services
+            .remove(&service_key(namespace, service))
+            .is_none()
+        {
+            return Err(CentralError::Unavailable);
+        }
         Ok(())
     }
 
@@ -206,15 +242,17 @@ mod tests {
             owner: BoundedName::parse("arcum").unwrap(),
             revision: 1,
         });
-        plane.publish_policy(FreshPolicy {
-            route: RoutePolicy {
-                namespace: BoundedName::parse("terminal").unwrap(),
-                version: 4,
-                relays: vec!["relay-east".to_owned()],
-            },
-            fetched_at_unix: 100,
-            ttl_secs: 10,
-        });
+        plane
+            .publish_policy(FreshPolicy {
+                route: RoutePolicy {
+                    namespace: BoundedName::parse("terminal").unwrap(),
+                    version: 4,
+                    relays: vec!["relay-east".to_owned()],
+                },
+                fetched_at_unix: 100,
+                ttl_secs: 10,
+            })
+            .unwrap();
         plane
     }
 
@@ -314,6 +352,112 @@ mod tests {
         assert_eq!(
             plane.fresh_service("terminal", "echo", 105),
             Err(CentralError::Unavailable)
+        );
+    }
+
+    #[test]
+    fn an_older_policy_or_service_revision_does_not_replace_the_current_record() {
+        let mut plane = plane();
+        let stale = plane.publish_policy(FreshPolicy {
+            route: RoutePolicy {
+                namespace: BoundedName::parse("terminal").unwrap(),
+                version: 4,
+                relays: vec!["relay-west".to_owned()],
+            },
+            fetched_at_unix: 100,
+            ttl_secs: 10,
+        });
+        assert_eq!(stale, Err(CentralError::Stale));
+        assert_eq!(
+            plane.publish_policy(FreshPolicy {
+                route: RoutePolicy {
+                    namespace: BoundedName::parse("terminal").unwrap(),
+                    version: 0,
+                    relays: vec!["relay-west".to_owned()],
+                },
+                fetched_at_unix: 100,
+                ttl_secs: 10,
+            }),
+            Err(CentralError::Malformed)
+        );
+        let route = plane.fresh_policy("terminal", 105).unwrap();
+        assert_eq!(route.version, 4);
+        assert_eq!(route.relays, vec!["relay-east".to_owned()]);
+        plane
+            .publish_policy(FreshPolicy {
+                route: RoutePolicy {
+                    namespace: BoundedName::parse("terminal").unwrap(),
+                    version: 5,
+                    relays: vec!["relay-west".to_owned()],
+                },
+                fetched_at_unix: 100,
+                ttl_secs: 10,
+            })
+            .unwrap();
+        assert_eq!(
+            plane.fresh_policy("terminal", 105).unwrap().relays,
+            vec!["relay-west".to_owned()]
+        );
+
+        let digest = "ab".repeat(32);
+        plane
+            .publish_service(ServiceAdvertisement {
+                namespace: BoundedName::parse("terminal").unwrap(),
+                service: BoundedName::parse("echo").unwrap(),
+                revision: 2,
+                digest_hex: digest.clone(),
+                fetched_at_unix: 100,
+                ttl_secs: 10,
+            })
+            .unwrap();
+        assert_eq!(
+            plane.publish_service(ServiceAdvertisement {
+                namespace: BoundedName::parse("terminal").unwrap(),
+                service: BoundedName::parse("echo").unwrap(),
+                revision: 2,
+                digest_hex: "cd".repeat(32),
+                fetched_at_unix: 100,
+                ttl_secs: 10,
+            }),
+            Err(CentralError::Stale)
+        );
+        assert_eq!(
+            plane
+                .fresh_service("terminal", "echo", 105)
+                .unwrap()
+                .digest_hex,
+            digest
+        );
+        plane.withdraw_service("terminal", "echo").unwrap();
+        assert_eq!(
+            plane.fresh_service("terminal", "echo", 105),
+            Err(CentralError::Unavailable)
+        );
+        assert_eq!(
+            plane.withdraw_service("terminal", "echo"),
+            Err(CentralError::Unavailable)
+        );
+    }
+
+    #[test]
+    fn revoking_a_peer_removes_membership_and_leaves_policy() {
+        let mut plane = plane();
+        plane
+            .register_peer(PeerRegistration {
+                host: BoundedName::parse("host-east").unwrap(),
+                namespace: BoundedName::parse("terminal").unwrap(),
+                revision: 1,
+            })
+            .unwrap();
+        plane.revoke_peer("terminal", "host-east").unwrap();
+        assert_eq!(
+            plane.peer_policy("terminal", "host-east", 105),
+            Err(CentralError::UnknownPeer)
+        );
+        assert_eq!(plane.fresh_policy("terminal", 105).unwrap().version, 4);
+        assert_eq!(
+            plane.revoke_peer("terminal", "host-east"),
+            Err(CentralError::UnknownPeer)
         );
     }
 }

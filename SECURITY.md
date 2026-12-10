@@ -7,9 +7,10 @@ issue containing a working bypass of Guard, relay trust, or session fencing.
 
 ## Current security state
 
-CP-011 is a laboratory checkpoint. A workflow plan, a relay reservation, an
-agent step spend, and a service advertisement do not authorize remote
-execution.
+CP-012 is a laboratory checkpoint. A workflow plan, a relay reservation, an
+agent step spend, a group membership, and a service advertisement do not
+authorize remote execution. An older policy revision cannot replace a newer
+one. A stale heartbeat closes only the in-process session record.
 
 - No production data plane is implemented in this repository.
 - Laboratory QUIC and the hybrid TCP session use rustls and aws-lc. aws-lc

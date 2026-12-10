@@ -245,6 +245,55 @@ impl HeartbeatClock {
     }
 }
 
+/// In-process session bookkeeping. A stale heartbeat closes the record.
+/// This type does not open a socket.
+#[derive(Debug)]
+pub struct LaboratorySession {
+    clock: HeartbeatClock,
+    streams: StreamQuota,
+    closed: bool,
+}
+
+impl LaboratorySession {
+    pub fn new(window_secs: u64, max_streams: usize) -> Self {
+        Self {
+            clock: HeartbeatClock::new(window_secs),
+            streams: StreamQuota::new(max_streams),
+            closed: false,
+        }
+    }
+
+    pub const fn is_closed(&self) -> bool {
+        self.closed
+    }
+
+    pub fn beat(&mut self, now_unix: u64) -> Result<(), SessionError> {
+        if self.closed {
+            return Err(SessionError::Closed);
+        }
+        self.clock.beat(now_unix);
+        Ok(())
+    }
+
+    pub fn open_stream(&mut self, id: u32, now_unix: u64) -> Result<(), SessionError> {
+        if self.closed {
+            return Err(SessionError::Closed);
+        }
+        if self.clock.check(now_unix).is_err() {
+            self.closed = true;
+            return Err(SessionError::HeartbeatStale);
+        }
+        self.streams.open_stream(id)
+    }
+
+    pub fn close_stream(&mut self, id: u32) -> Result<(), SessionError> {
+        if self.closed {
+            return Err(SessionError::Closed);
+        }
+        self.streams.close_stream(id)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -319,5 +368,25 @@ mod tests {
         schedule.reset();
         assert_eq!(schedule.attempt(), 0);
         assert_eq!(schedule.next_delay_ms(0), first);
+    }
+
+    #[test]
+    fn a_stale_heartbeat_closes_the_laboratory_session() {
+        let mut session = LaboratorySession::new(5, 2);
+        assert_eq!(
+            session.open_stream(1, 10),
+            Err(SessionError::HeartbeatStale)
+        );
+        assert!(session.is_closed());
+        assert_eq!(session.beat(10), Err(SessionError::Closed));
+
+        let mut live = LaboratorySession::new(5, 1);
+        live.beat(10).unwrap();
+        live.open_stream(1, 12).unwrap();
+        assert_eq!(live.open_stream(2, 14), Err(SessionError::Quota));
+        assert!(!live.is_closed());
+        assert_eq!(live.open_stream(2, 20), Err(SessionError::HeartbeatStale));
+        assert!(live.is_closed());
+        assert_eq!(live.close_stream(1), Err(SessionError::Closed));
     }
 }

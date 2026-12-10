@@ -1,9 +1,9 @@
 # Threat model
 
-CP-011 scope is the composition runtime, the laboratory fixture, in-process
+CP-012 scope is the composition runtime, the laboratory fixture, in-process
 AMF workflow planning that does not execute, canonical ANP draft control, and
-a loopback inspection API. It is not a threat-model sign-off for a production
-network.
+a loopback inspection API. Policy and relay-offer generations fail closed.
+It is not a threat-model sign-off for a production network.
 
 ## Assets
 

@@ -139,6 +139,39 @@ impl AgentDirectory {
         Ok(active)
     }
 
+    /// Leaving is audited. Capabilities and budget stay as they were.
+    /// A full audit does not remove the member.
+    pub fn leave_group(
+        &mut self,
+        tenant: &str,
+        group: &str,
+        agent: &AgentId,
+    ) -> Result<(), AgentError> {
+        let tenant_name = BoundedName::parse(tenant).map_err(|_| AgentError::Denied)?;
+        let group_name = BoundedName::parse(group).map_err(|_| AgentError::Denied)?;
+        let record = self.agents.get(agent.as_str()).ok_or(AgentError::Unknown)?;
+        if record.tenant.as_str() != tenant_name.as_str() {
+            return Err(AgentError::Denied);
+        }
+        let key = (
+            tenant_name.as_str().to_owned(),
+            group_name.as_str().to_owned(),
+        );
+        let present = self
+            .groups
+            .get(&key)
+            .is_some_and(|members| members.contains(agent.as_str()));
+        if !present {
+            return Err(AgentError::Unknown);
+        }
+        self.push_audit(agent.as_str(), "leave")?;
+        self.groups
+            .get_mut(&key)
+            .expect("membership checked")
+            .remove(agent.as_str());
+        Ok(())
+    }
+
     pub fn revoke(&mut self, agent: &str) -> Result<(), AgentError> {
         if !self.agents.contains_key(agent) {
             return Err(AgentError::Unknown);
@@ -414,6 +447,50 @@ mod tests {
         assert_eq!(
             room.authorize_step("planner", "echo", 1),
             Err(AgentError::Revoked)
+        );
+    }
+
+    #[test]
+    fn leaving_a_group_does_not_change_capabilities_or_budget() {
+        let mut dir = AgentDirectory::default();
+        let planner = agent();
+        let id = planner.id.clone();
+        dir.register(planner).unwrap();
+        dir.join_group("tenant-a", "desk", &id).unwrap();
+        dir.leave_group("tenant-a", "desk", &id).unwrap();
+        assert!(dir.active_members("tenant-a", "desk").unwrap().is_empty());
+        assert_eq!(
+            dir.effective_capabilities("planner", &BTreeSet::from(["echo".into()]))
+                .unwrap(),
+            BTreeSet::from(["echo".to_owned()])
+        );
+        assert_eq!(
+            dir.present("planner", 1, 12, 20, 5)
+                .unwrap()
+                .budget_remaining,
+            2
+        );
+        assert_eq!(
+            dir.leave_group("tenant-a", "desk", &id),
+            Err(AgentError::Unknown)
+        );
+        assert_eq!(
+            dir.leave_group("tenant-b", "desk", &id),
+            Err(AgentError::Denied)
+        );
+
+        let mut full = AgentDirectory::with_audit_capacity(2);
+        let planner = agent();
+        let id = planner.id.clone();
+        full.register(planner).unwrap();
+        full.join_group("tenant-a", "desk", &id).unwrap();
+        assert_eq!(
+            full.leave_group("tenant-a", "desk", &id),
+            Err(AgentError::AuditFull)
+        );
+        assert_eq!(
+            full.active_members("tenant-a", "desk").unwrap(),
+            BTreeSet::from(["planner".to_owned()])
         );
     }
 }

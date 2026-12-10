@@ -2,6 +2,34 @@
 
 ## Unreleased
 
+## CP-012 — 2026-12-10
+
+### Added
+
+- `ControlPlane::publish_policy` rejects version 0 and any version that is
+  not strictly newer. The loopback inspection API returns 409 for that case
+  and keeps the current route. `publish_service` rejects a revision that is
+  not newer. `revoke_peer` removes membership without deleting policy.
+  `withdraw_service` drops a digest. An advertisement is still not a grant.
+- `RelayFabric::offer` records a generation. An equal or older generation
+  does not change capacity. A newer generation is refused while a hold is
+  outstanding.
+- `StreamMux::retire` frees a finished laboratory stream. The retired id
+  cannot be opened again.
+- `AgentDirectory::leave_group` is audited. A full audit leaves the member
+  in place. Leaving does not change capabilities or budget.
+- `Scheduler::cancel` and an exhausted `fail` cancel blocked dependents.
+  `claim` skips queue entries that are no longer ready.
+- `LaboratorySession` closes after a stale heartbeat. It does not open a
+  socket.
+
+### Not included
+
+- ZERO execution, an ANP transport, two hosts, Terminal V4, a crash injected
+  inside an SSDB page, an OS installer. `Runtime::production()` stays refused.
+  `ANP_READY` stays false. The `zeroize` 1.9.1 / 1.8.2 pin conflict is not
+  overridden.
+
 ## CP-011 — 2026-12-10
 
 ### Added

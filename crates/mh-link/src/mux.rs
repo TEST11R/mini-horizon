@@ -4,7 +4,7 @@
 //! This is not QUIC and it does not provide flow control on the wire
 //! beyond the credit counter in this process.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub const DEFAULT_MAX_STREAMS: usize = 8;
 pub const DEFAULT_CREDIT: u32 = 4_096;
@@ -37,6 +37,7 @@ pub struct StreamMux {
     max_streams: usize,
     initial_credit: u32,
     streams: BTreeMap<u32, Stream>,
+    retired: BTreeSet<u32>,
 }
 
 impl StreamMux {
@@ -49,12 +50,16 @@ impl StreamMux {
             max_streams,
             initial_credit,
             streams: BTreeMap::new(),
+            retired: BTreeSet::new(),
         }
     }
 
     pub fn open(&mut self, id: u32) -> Result<u32, MuxError> {
         if id == 0 {
             return Err(MuxError::Invalid);
+        }
+        if self.retired.contains(&id) {
+            return Err(MuxError::Closed);
         }
         if self.streams.contains_key(&id) {
             return Err(MuxError::Duplicate);
@@ -74,7 +79,7 @@ impl StreamMux {
     }
 
     pub fn push(&mut self, id: u32, bytes: &[u8], fin: bool) -> Result<Inbound, MuxError> {
-        let stream = self.streams.get_mut(&id).ok_or(MuxError::Unknown)?;
+        let stream = self.stream_mut(id)?;
         if stream.reset || stream.recv_fin {
             return Err(MuxError::Closed);
         }
@@ -91,22 +96,35 @@ impl StreamMux {
     }
 
     pub fn grant(&mut self, id: u32, credit: u32) -> Result<(), MuxError> {
-        let stream = self.streams.get_mut(&id).ok_or(MuxError::Unknown)?;
+        let initial = self.initial_credit;
+        let stream = self.stream_mut(id)?;
         if stream.reset {
             return Err(MuxError::Closed);
         }
-        let cap = self
-            .initial_credit
-            .saturating_mul(4)
-            .max(self.initial_credit);
+        let cap = initial.saturating_mul(4).max(initial);
         stream.recv_left = stream.recv_left.saturating_add(credit).min(cap);
         Ok(())
     }
 
     pub fn reset(&mut self, id: u32) -> Result<(), MuxError> {
-        let stream = self.streams.get_mut(&id).ok_or(MuxError::Unknown)?;
+        let stream = self.stream_mut(id)?;
         stream.reset = true;
         stream.recv_fin = true;
+        Ok(())
+    }
+
+    /// Free a finished stream so a new id can use the slot.
+    /// The retired id cannot be opened again on this mux.
+    pub fn retire(&mut self, id: u32) -> Result<(), MuxError> {
+        if self.retired.contains(&id) {
+            return Err(MuxError::Closed);
+        }
+        let stream = self.streams.get(&id).ok_or(MuxError::Unknown)?;
+        if !stream.recv_fin && !stream.reset {
+            return Err(MuxError::Invalid);
+        }
+        self.streams.remove(&id);
+        self.retired.insert(id);
         Ok(())
     }
 
@@ -116,6 +134,13 @@ impl StreamMux {
 
     pub fn is_empty(&self) -> bool {
         self.streams.is_empty()
+    }
+
+    fn stream_mut(&mut self, id: u32) -> Result<&mut Stream, MuxError> {
+        if self.retired.contains(&id) {
+            return Err(MuxError::Closed);
+        }
+        self.streams.get_mut(&id).ok_or(MuxError::Unknown)
     }
 }
 
@@ -150,5 +175,22 @@ mod tests {
         mux.reset(1).unwrap();
         assert_eq!(mux.push(1, b"z", false).unwrap_err(), MuxError::Closed);
         assert_eq!(mux.push(9, b"z", false).unwrap_err(), MuxError::Unknown);
+    }
+
+    #[test]
+    fn retiring_a_finished_stream_frees_the_slot_without_reusing_the_id() {
+        let mut mux = StreamMux::with_limits(1, 4);
+        mux.open(1).unwrap();
+        assert_eq!(mux.retire(1).unwrap_err(), MuxError::Invalid);
+        assert!(mux.push(1, b"ab", true).unwrap().fin);
+        mux.retire(1).unwrap();
+        assert_eq!(mux.open(1).unwrap_err(), MuxError::Closed);
+        assert_eq!(mux.push(1, b"z", false).unwrap_err(), MuxError::Closed);
+        assert_eq!(mux.retire(1).unwrap_err(), MuxError::Closed);
+        mux.open(2).unwrap();
+        assert_eq!(mux.len(), 1);
+        mux.reset(2).unwrap();
+        mux.retire(2).unwrap();
+        assert!(mux.is_empty());
     }
 }

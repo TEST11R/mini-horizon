@@ -4,8 +4,26 @@ Native Rust composition runtime for application relays, sessions and
 destination authorization. Central Horizon is the optional control plane.
 Mini Horizon is the application-native engine.
 
-Checkpoint **CP-011** is a laboratory build. It is not production-approved
+Checkpoint **CP-012** is a laboratory build. It is not production-approved
 and it does not satisfy the full two-host acceptance gate.
+
+## What is real in CP-012
+
+CP-011 remains, plus:
+
+- A central policy version or service revision that is not newer is rejected.
+  The loopback API returns that refusal. Revoking a peer removes membership
+  and leaves the route. Withdrawing a service drops the digest. The digest
+  is still not a grant.
+- A relay offer has a generation. An older offer does not replace capacity.
+  A newer offer is refused while a reservation is held.
+- A finished laboratory stream can be retired. The old stream id stays closed
+  and the slot can be used by a new id.
+- An agent can leave a group. The audit must accept the record first. Leaving
+  does not change capabilities or budget.
+- Cancelling or exhausting a job cancels blocked jobs that depend on it.
+  A stale heartbeat closes the in-process session record. No socket is opened.
+  Workflow execution, ANP transport, and ZERO stay closed.
 
 ## What is real in CP-011
 

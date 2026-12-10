@@ -1,14 +1,14 @@
 # Latest checkpoint
 
-**CP-011** — 2026-12-10
+**CP-012** — 2026-12-10
 
 Laboratory composition runtime on Linux x86_64. Not qualified. Not production.
 
 ## Evidence
 
 `sh scripts/verify.sh` is the local gate. The test run for this checkpoint is
-`evidence/CP-011-test.txt`. That run exited 0. Counting every `passed` total
-in the log gives 109 passed and 0 failed, including doc-test harnesses that
+`evidence/CP-012-test.txt`. That run exited 0. Counting every `passed` total
+in the log gives 117 passed and 0 failed, including doc-test harnesses that
 ran zero tests. `MH_SSDB_BIN` was unset, so no live engine was claimed.
 Earlier evidence stays in `evidence/`. Live SSDB cases run only when
 `MH_SSDB_BIN` points at a local `ssdb` binary from `ssdb-grid` `eecb1b9`.
@@ -16,14 +16,23 @@ Earlier evidence stays in `evidence/`. Live SSDB cases run only when
 
 ## What changed
 
-`mh-amf` calls canonical `WorkflowPlanner::plan`. `execute_plan` does not
-call `workflow_runtime` or `workflow_dispatch`. Relay enrollment rejects a
-generation that is not newer. `reserve` / `release` move one unit inside one
-application and a release without a hold does not add capacity. Agent step
-authorization spends only an existing capability, and a full audit does not
-spend. `ResourceBudget::release` cannot return more than is held.
-A central service advertisement is a digest. It is not a grant, and a down
-link does not return it.
+Central policy and service revisions that are not strictly newer are rejected.
+The loopback inspection API returns 409 and keeps the current route.
+`revoke_peer` removes membership without deleting policy. `withdraw_service`
+drops a digest. A digest is still not a grant.
+
+Relay offers carry a generation. An equal or older generation does not change
+capacity. A newer generation is refused while a hold is outstanding.
+
+`StreamMux::retire` frees a finished laboratory stream. The retired id cannot
+be opened again. `AgentDirectory::leave_group` is audited and does not change
+capabilities or budget. A full audit leaves the member in place.
+
+Cancelling a job, or exhausting its attempts, cancels blocked dependents.
+`claim` skips queue entries that are no longer ready. `LaboratorySession`
+closes after a stale heartbeat and does not open a socket.
+
+`execute_plan` stays closed. Off-box dispatch stays `RemoteUnqualified`.
 
 ## Still closed
 
@@ -52,6 +61,6 @@ No crash was injected inside an SSDB page write.
 
 ## Previous checkpoint
 
-CP-010 stopped canonical draft control before an unreviewed `Ready` and kept
-the zeroize conflict unresolved. That evidence remains in
-`evidence/CP-010-test.txt`.
+CP-011 planned AMF workflows without executing them, fenced relay enrollment,
+and kept step spend inside existing capabilities. That evidence remains in
+`evidence/CP-011-test.txt`.
