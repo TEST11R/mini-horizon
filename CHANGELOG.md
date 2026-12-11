@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Align the pinned ANP and AMF dependencies on zeroize 1.9.1 and use Quinn
+  0.11.12 for the combined compatibility regression. The ANP adapter is
+  linked by the test target only. The runtime release gate stays closed.
+
 ## CP-012 — 2026-12-10
 
 ### Added

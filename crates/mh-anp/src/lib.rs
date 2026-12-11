@@ -1,10 +1,10 @@
 //! Boundary to canonical ANP. This crate does not vendor or replace it.
 //!
-//! Inspected and linked revision `d1d754c1c2b9490b78da8b6db2d8d20629683f0c`.
+//! Inspected and linked revision `55ee28ca5fd86043597c435e3f8d1b4ceb2bfdf7`.
 //! `anp_core::release_gate::ReleaseGate::ANP_READY` is read from that crate.
 //! It is false. Mini Horizon therefore does not open an ANP transport.
 //! Draft control frames are exchanged in process through `anp-core`.
-//! `crates/anp-transport-quic` exists upstream and is not linked.
+//! `crates/anp-transport-quic` is linked only by the compatibility regression.
 
 mod draft;
 
@@ -14,7 +14,7 @@ pub use draft::{
 };
 
 pub const ANP_REPOSITORY: &str = "https://github.com/TEST11R/arcum-protocol-build";
-pub const ANP_COMMIT: &str = "d1d754c1c2b9490b78da8b6db2d8d20629683f0c";
+pub const ANP_COMMIT: &str = "55ee28ca5fd86043597c435e3f8d1b4ceb2bfdf7";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AnpBinding {
@@ -27,7 +27,7 @@ pub struct AnpInspection {
     pub commit: &'static str,
     /// Value of the linked `ReleaseGate::ANP_READY` constant.
     pub anp_ready_constant: bool,
-    /// `anp-transport-quic` is present in the inspected tree. It is not linked.
+    /// `anp-transport-quic` is present in the pinned tree. The runtime does not link it.
     pub quic_adapter_present: bool,
     /// Linking `anp-core` pulls `aws-lc-rs`.
     pub aws_lc_required_to_link: bool,

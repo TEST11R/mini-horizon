@@ -1,5 +1,40 @@
 # Latest checkpoint
 
+**ANP and AMF dependency compatibility batch**
+
+Mini Horizon starts from `2366bee760597e47dd683b11d387522b5d18d7a5`.
+The locked graph uses ANP `55ee28ca5fd86043597c435e3f8d1b4ceb2bfdf7`,
+AMF `887d72711da3967452a97adaa844ce6a74e16eac`, Quinn 0.11.12 and
+zeroize 1.9.1. The AMF revision updates the vendored libssdb client's
+dependency pin. The SSDB engine is a separate process.
+
+The compatibility regression links the ANP QUIC adapter and AMF into one
+test binary. It checks the declared hybrid transport policy, the AMF
+laboratory Guard's grant check and Mini Horizon's closed data-plane gate.
+The runtime's normal dependency tree excludes the adapter.
+
+On Linux x86_64 with Rust 1.88.0, the workspace all-targets check and
+`sh scripts/verify.sh` passed. The gate ran formatting, locked Clippy
+with warnings denied, and 118 tests, including the new dependency
+regression. `MH_SSDB_BIN` was unset during that run. AMF's isolated
+`cargo test --locked --workspace` passed 364 tests. Its formatting and
+production dependency checks also passed. [Verification output](../evidence/ANP-AMF-link.txt).
+
+A separate SSDB executable built from the previous native-probe revision
+`eecb1b9ce59345303d64145de9526d7ce277e90f`. Three non-root AMF tests
+passed against that engine process with disposable state. They verified
+grant persistence across a clean restart, replay fencing after SIGKILL
+and reopening after an interrupted insert batch. The interrupt test
+does not place the signal inside a specific page write.
+
+The SentinelX gateway registry lists srv22073 and srv22075. SSH reached
+both using the registry identities and verified host keys. This batch ran
+in the Cloud sandbox. No candidate was deployed. Arcum Auth integration,
+canonical remote application streams, ZERO, cross-host execution and
+fleet-scale acceptance remain open.
+
+## Previous runtime checkpoint
+
 **CP-012** — 2026-12-10
 
 Laboratory composition runtime on Linux x86_64. Not qualified. Not production.
@@ -34,7 +69,7 @@ closes after a stale heartbeat and does not open a socket.
 
 `execute_plan` stays closed. Off-box dispatch stays `RemoteUnqualified`.
 
-## Still closed
+## CP-012 gate status
 
 Section 17 two-host acceptance is `"satisfied": false`.
 Nothing in `registers/milestones.json` has `qualified: true`.

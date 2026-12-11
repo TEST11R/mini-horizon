@@ -56,15 +56,16 @@ mh-host = { path = "crates/mh-host" }
 mh-product = { path = "crates/mh-product" }
 mh-hybrid = { path = "crates/mh-hybrid" }
 mh-quic = { path = "crates/mh-quic" }
-quinn = { version = "=0.11.9", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
+quinn = { version = "=0.11.12", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
 aws-lc-rs = "=1.19.0"
 rustls = { version = "=0.23.46", default-features = false, features = ["std", "aws_lc_rs"] }
 rcgen = { version = "=0.13.2", default-features = false, features = ["aws_lc_rs"] }
-anp-core = { git = "https://github.com/TEST11R/arcum-protocol-build", rev = "d1d754c1c2b9490b78da8b6db2d8d20629683f0c" }
-amf-contracts = { git = "https://github.com/TEST11R/arcum-amf", rev = "a71d5aa57d01c752aba6074050e9cb1c13415643" }
-amf-guard = { git = "https://github.com/TEST11R/arcum-amf", rev = "a71d5aa57d01c752aba6074050e9cb1c13415643" }
-amf-storage = { git = "https://github.com/TEST11R/arcum-amf", rev = "a71d5aa57d01c752aba6074050e9cb1c13415643" }
-amf-core = { git = "https://github.com/TEST11R/arcum-amf", rev = "a71d5aa57d01c752aba6074050e9cb1c13415643" }
+anp-core = { git = "https://github.com/TEST11R/arcum-protocol-build", rev = "55ee28ca5fd86043597c435e3f8d1b4ceb2bfdf7" }
+anp-transport-quic = { git = "https://github.com/TEST11R/arcum-protocol-build", rev = "55ee28ca5fd86043597c435e3f8d1b4ceb2bfdf7" }
+amf-contracts = { git = "https://github.com/TEST11R/arcum-amf", rev = "887d72711da3967452a97adaa844ce6a74e16eac" }
+amf-guard = { git = "https://github.com/TEST11R/arcum-amf", rev = "887d72711da3967452a97adaa844ce6a74e16eac" }
+amf-storage = { git = "https://github.com/TEST11R/arcum-amf", rev = "887d72711da3967452a97adaa844ce6a74e16eac" }
+amf-core = { git = "https://github.com/TEST11R/arcum-amf", rev = "887d72711da3967452a97adaa844ce6a74e16eac" }
 tokio = { version = "1", default-features = false, features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

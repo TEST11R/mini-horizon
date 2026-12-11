@@ -1,0 +1,24 @@
+Linux x86_64 Cloud sandbox, unprivileged UID 1000
+Mini Horizon baseline 2366bee760597e47dd683b11d387522b5d18d7a5
+ANP source 55ee28ca5fd86043597c435e3f8d1b4ceb2bfdf7
+AMF source 887d72711da3967452a97adaa844ce6a74e16eac
+cargo +1.88.0 check --workspace --all-targets (exit 0)
+RUSTUP_TOOLCHAIN=1.88.0 sh scripts/verify.sh (exit 0, 118 passed, 0 failed)
+MH_SSDB_BIN was unset during the workspace gate.
+test canonical_transport_and_amf_link_with_the_runtime_gate_closed ... ok
+
+SSDB source eecb1b9ce59345303d64145de9526d7ce277e90f
+
+cargo +1.89.0 build --locked -p ssdb-reception --bin ssdb (exit 0)
+
+ssdb executable SHA-256 2c92846bc4a439f8e91cb161cc184225db6f0a613be598b202a8896d00731f01
+
+With MH_SSDB_BIN pointing at that executable:
+
+cargo +1.88.0 test --locked -p mh-amf --test live_engine --test crash --test inflight (exit 0)
+test live_engine_grant_survives_sigkill ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.21s
+test kill_during_insert_batch_reopens_without_a_partial_grant ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.59s
+test live_engine_grant_survives_a_separate_process ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.28s

@@ -5,6 +5,21 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-ANP-AMF-LINK-01",
+      "work": "Resolve and link the canonical ANP QUIC adapter and AMF in one locked graph, with the ANP runtime gate closed",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-anp",
+        "--test",
+        "dependency_compatibility"
+      ],
+      "status": "executed-local",
+      "scope": "Linux x86_64, Rust 1.88.0. Locked suite linked canonical ANP QUIC and AMF with zeroize 1.9.1. One compatibility regression passed. No ANP socket or remote workload was started."
+    },
+    {
       "id": "MH-C01",
       "work": "connector backoff and consent fence",
       "command": [

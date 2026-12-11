@@ -4,6 +4,10 @@ Recorded 2026-12-07 from the GitHub API and, for AMF, a depth-1 clone whose
 `HEAD` matched the API commit. Upstream test suites were not re-run. No
 proprietary or `UNLICENSED` source was copied.
 
+Current dependency compatibility batch uses AMF `887d72711da3967452a97adaa844ce6a74e16eac` with the
+vendored client pin updated to zeroize 1.9.1, and ANP `55ee28ca5fd86043597c435e3f8d1b4ceb2bfdf7`.
+The entries below document the preceding provenance inspection.
+
 | Repository | Commit | Imported into this repo | License observed | Compatibility | Security state observed | Test evidence |
 | --- | --- | --- | --- | --- | --- | --- |
 | [arcum-amf](https://github.com/TEST11R/arcum-amf) | `a71d5aa57d01c752aba6074050e9cb1c13415643` | Git dependency: `amf-contracts`, `amf-guard`, `amf-storage`, `amf-core`, vendored `libssdb` client pulled by AMF. No source copy. CP-011 calls `WorkflowPlanner::plan` only. | Apache-2.0 in workspace manifest | Rust 1.88, edition 2021 | README: library tested locally; not a production-qualified fabric; no live SSDB in that run | Not re-run here. This workspace calls Guard, the catalogue, and the planner. The workflow runtime is not started. |
