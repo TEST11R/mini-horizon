@@ -10,6 +10,8 @@ rust-version.workspace = true
 mh-contracts.workspace = true
 anp-core.workspace = true
 anp-transport-quic.workspace = true
+mh-session.workspace = true
+tokio.workspace = true
 
 [dev-dependencies]
 mh-amf.workspace = true

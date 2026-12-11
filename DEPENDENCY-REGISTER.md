@@ -36,3 +36,7 @@ No advisory database scan is claimed.
 `MemoryKvStore` comes from `amf-storage`. It is memory, not a database engine.
 
 Platform executed: Linux x86_64. ARM64, Windows, and macOS were not built.
+
+
+The ANP adapter reuses the existing `mh-session` reconnect delay and Tokio
+timers. The canonical ANP and AMF pins are unchanged.

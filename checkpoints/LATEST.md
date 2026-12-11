@@ -1,5 +1,15 @@
 # Latest checkpoint
 
+
+**Reusable ANP control dialer**
+
+The configured dialer retains its endpoint, exact peer address, TLS name and
+identity pin. Its bounded reconnect loop repeats only closed, I/O-failed or
+timed-out dials. Each dial performs the upstream proof and Ready exchange.
+The loop neither carries pending work to a new channel nor proceeds past a
+policy, identity or framing error. Both canonical release gates are checked
+before endpoint creation. The three focused Rust tests passed for I/O retry, deadline and policy refusal, and gate refusal before construction. Canonical application streams and cross-host sessions remain pending upstream review.
+
 **Configured ANP QUIC control adapter**
 
 Mini Horizon now links the pinned canonical QUIC control adapter at runtime.
