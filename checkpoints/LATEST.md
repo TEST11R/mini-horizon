@@ -1,5 +1,14 @@
 # Latest checkpoint
 
+**Configured ANP QUIC control adapter**
+
+Mini Horizon now links the pinned canonical QUIC control adapter at runtime.
+The listen and dial entry points require local address configuration and a
+separately supplied exact peer identity pin. Both reject before creating a
+socket while upstream ANP readiness or identity review is closed.
+Application streams and off-box execution remain gated. The next functional
+transport test requires the reviewed upstream release gate.
+
 **ANP and AMF dependency compatibility batch**
 
 Mini Horizon starts from `2366bee760597e47dd683b11d387522b5d18d7a5`.
@@ -11,7 +20,7 @@ dependency pin. The SSDB engine is a separate process.
 The compatibility regression links the ANP QUIC adapter and AMF into one
 test binary. It checks the declared hybrid transport policy, the AMF
 laboratory Guard's grant check and Mini Horizon's closed data-plane gate.
-The runtime's normal dependency tree excludes the adapter.
+At that checkpoint the runtime's normal dependency tree excluded the adapter.
 
 On Linux x86_64 with Rust 1.88.0, the workspace all-targets check and
 `sh scripts/verify.sh` passed. The gate ran formatting, locked Clippy

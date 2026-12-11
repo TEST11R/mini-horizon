@@ -106,8 +106,8 @@ pub const fn accept_unreviewed_proof() -> Result<(), DraftError> {
     Err(DraftError::IdentityUnreviewed)
 }
 
-/// `anp-transport-quic` is not linked. A later change to `ANP_READY` does not
-/// make this function open a socket.
+/// Application data-plane admission remains closed independently of the
+/// reviewed QUIC control adapter.
 pub const fn open_data_plane() -> Result<(), DraftError> {
     Err(DraftError::TransportClosed)
 }

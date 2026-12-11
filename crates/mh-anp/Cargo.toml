@@ -9,9 +9,9 @@ rust-version.workspace = true
 [dependencies]
 mh-contracts.workspace = true
 anp-core.workspace = true
+anp-transport-quic.workspace = true
 
 [dev-dependencies]
-anp-transport-quic.workspace = true
 mh-amf.workspace = true
 
 [lints]

@@ -5,6 +5,12 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-ANP-CONFIGURED-CONTROL",
+      "work": "Exercise the Mini Horizon configured listener and dialer across two enrolled hosts with exact peer pins and verified authority refusal",
+      "requires": "Reviewed upstream ANP readiness and identity-binding gates",
+      "status": "pending"
+    },
+    {
       "id": "MH-ANP-AMF-LINK-01",
       "work": "Resolve and link the canonical ANP QUIC adapter and AMF in one locked graph, with the ANP runtime gate closed",
       "command": [

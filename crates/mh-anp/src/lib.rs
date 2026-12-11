@@ -4,9 +4,10 @@
 //! `anp_core::release_gate::ReleaseGate::ANP_READY` is read from that crate.
 //! It is false. Mini Horizon therefore does not open an ANP transport.
 //! Draft control frames are exchanged in process through `anp-core`.
-//! `crates/anp-transport-quic` is linked only by the compatibility regression.
+//! `crates/anp-transport-quic` is linked through the review-gated control adapter.
 
 mod draft;
+pub mod pinned;
 
 pub use draft::{
     accept_unreviewed_proof, denied_primary_suite_is_rejected, exchange_until_unreviewed_proof,
@@ -27,7 +28,7 @@ pub struct AnpInspection {
     pub commit: &'static str,
     /// Value of the linked `ReleaseGate::ANP_READY` constant.
     pub anp_ready_constant: bool,
-    /// `anp-transport-quic` is present in the pinned tree. The runtime does not link it.
+    /// `anp-transport-quic` supplies the review-gated control adapter.
     pub quic_adapter_present: bool,
     /// Linking `anp-core` pulls `aws-lc-rs`.
     pub aws_lc_required_to_link: bool,
