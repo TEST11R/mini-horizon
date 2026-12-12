@@ -1,5 +1,7 @@
 # Latest checkpoint
 
+Laboratory session generation changes now clear prior streams, and denied calls leave the generation fence unchanged. A backward clock reading cannot make a heartbeat fresh. The 19 focused session and link tests passed. This exercised the local laboratory link. Canonical ANP readiness and destination execution remain open.
+
 
 **Reusable ANP control dialer**
 

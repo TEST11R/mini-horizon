@@ -30,13 +30,18 @@ impl GenerationFence {
         self.current
     }
 
-    pub fn admit(&mut self, generation: u64) -> Result<(), SessionError> {
+    pub fn check(&self, generation: u64) -> Result<(), SessionError> {
         if generation == 0 {
             return Err(SessionError::InvalidGeneration);
         }
         if self.current != 0 && generation < self.current {
             return Err(SessionError::StaleGeneration);
         }
+        Ok(())
+    }
+
+    pub fn admit(&mut self, generation: u64) -> Result<(), SessionError> {
+        self.check(generation)?;
         if generation > self.current {
             self.current = generation;
         }
@@ -173,6 +178,10 @@ impl StreamQuota {
         Ok(())
     }
 
+    pub fn clear(&mut self) {
+        self.open.clear();
+    }
+
     pub fn len(&self) -> usize {
         self.open.len()
     }
@@ -234,11 +243,16 @@ impl HeartbeatClock {
     }
 
     pub const fn beat(&mut self, now_unix: u64) {
-        self.last_unix = now_unix;
+        if now_unix > self.last_unix {
+            self.last_unix = now_unix;
+        }
     }
 
     pub const fn check(&self, now_unix: u64) -> Result<(), SessionError> {
-        if self.last_unix == 0 || now_unix.saturating_sub(self.last_unix) > self.window_secs {
+        if self.last_unix == 0
+            || now_unix < self.last_unix
+            || now_unix - self.last_unix > self.window_secs
+        {
             return Err(SessionError::HeartbeatStale);
         }
         Ok(())
@@ -352,6 +366,8 @@ mod tests {
         let mut clock = HeartbeatClock::new(5);
         assert_eq!(clock.check(10), Err(SessionError::HeartbeatStale));
         clock.beat(10);
+        clock.beat(9);
+        assert_eq!(clock.check(9), Err(SessionError::HeartbeatStale));
         assert!(clock.check(15).is_ok());
         assert_eq!(clock.check(16), Err(SessionError::HeartbeatStale));
     }

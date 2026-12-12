@@ -68,14 +68,24 @@ impl PeerSession {
         self.revoked.insert((tenant.to_owned(), caller.to_owned()));
     }
 
-    pub fn beat(&mut self, generation: u64, now_unix: u64) -> Result<(), CallError> {
+    fn admit_generation(&mut self, generation: u64) -> Result<(), CallError> {
+        let previous = self.fence.current();
         self.fence.admit(generation).map_err(map_session)?;
+        if previous != generation {
+            self.streams.clear();
+            self.receivers.clear();
+        }
+        Ok(())
+    }
+
+    pub fn beat(&mut self, generation: u64, now_unix: u64) -> Result<(), CallError> {
+        self.admit_generation(generation)?;
         self.clock.beat(now_unix);
         Ok(())
     }
 
     pub fn invoke(&mut self, body: &InvokeBody) -> Result<Vec<u8>, CallError> {
-        self.fence.admit(body.generation).map_err(map_session)?;
+        self.fence.check(body.generation).map_err(map_session)?;
         self.clock.check(body.now_unix).map_err(map_session)?;
         if body.payload.len() > self.max_payload {
             return Err(CallError::Quota);
@@ -101,6 +111,7 @@ impl PeerSession {
             .authorize(&scope, body.now_unix)
             .map_err(map_denial)?;
         if body.operation == "echo" {
+            self.admit_generation(body.generation)?;
             Ok(body.payload.clone())
         } else {
             Err(CallError::UnknownOperation)
@@ -108,7 +119,7 @@ impl PeerSession {
     }
 
     pub fn open_stream(&mut self, id: u32, body: &InvokeBody) -> Result<(), CallError> {
-        self.fence.admit(body.generation).map_err(map_session)?;
+        self.fence.check(body.generation).map_err(map_session)?;
         self.clock.check(body.now_unix).map_err(map_session)?;
         if self
             .revoked
@@ -130,7 +141,6 @@ impl PeerSession {
         self.guard
             .authorize(&scope, body.now_unix)
             .map_err(map_denial)?;
-        self.streams.open_stream(id).map_err(map_session)?;
         let open = StreamOpen {
             request_id: id,
             scope,
@@ -140,6 +150,8 @@ impl PeerSession {
             max_total_bytes: 4096,
         };
         let receiver = StreamReceiver::new(&open).map_err(|_| CallError::Stream)?;
+        self.admit_generation(body.generation)?;
+        self.streams.open_stream(id).map_err(map_session)?;
         self.receivers.insert(id, receiver);
         Ok(())
     }
@@ -281,6 +293,25 @@ mod tests {
         assert_eq!(peer.push_data(1, 1, vec![9]), Err(CallError::Stream));
         peer.open_stream(2, &body(6, &[6])).unwrap();
         assert_eq!(peer.open_stream(3, &body(7, &[7])), Err(CallError::Quota));
+    }
+
+    #[test]
+    fn denied_calls_do_not_advance_generation_and_reconnect_drops_old_streams() {
+        let guard = LaboratoryGuard::memory();
+        let allowed = invocation(
+            "tenant-a", "caller-1", "echo-svc", "echo", b"ok", 50, [8; 16], 1,
+        )
+        .unwrap();
+        guard.insert(&grant_for(allowed)).unwrap();
+        let mut peer = PeerSession::new(guard, 20);
+        peer.beat(1, 20).unwrap();
+        let mut denied = body(9, b"no");
+        denied.generation = 3;
+        assert!(peer.invoke(&denied).is_err());
+        peer.open_stream(1, &body(8, b"ok")).unwrap();
+        peer.push_data(1, 0, vec![1]).unwrap();
+        peer.beat(2, 20).unwrap();
+        assert_eq!(peer.push_data(1, 1, vec![2]), Err(CallError::Closed));
     }
 
     #[test]
