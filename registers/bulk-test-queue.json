@@ -5,6 +5,13 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-WORKLOAD-LEASE-RECOVERY",
+      "work": "Run the consolidated Mini Horizon suite with stale lease rejection and bounded expiry retries",
+      "requires": "This batch on top of e6f91e50b8e68599c1162ca20ef0a81e1fd3f4f6 and the locked dependencies",
+      "command": ["sh", "scripts/verify.sh"],
+      "status": "pending"
+    },
+    {
       "id": "MH-WORKLOAD-COMPLETION-FENCE",
       "work": "Run the consolidated Mini Horizon suite with completion replay scoped to the original job and generation",
       "requires": "This batch on top of 11339afbfb37c1a931e1b0cc28b0a1398299997c and the locked dependencies",

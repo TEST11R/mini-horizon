@@ -100,6 +100,7 @@ pub struct Scheduler {
     jobs: BTreeMap<JobId, Job>,
     queue: BinaryHeap<Ranked>,
     leases: BTreeMap<JobId, Lease>,
+    last_generation: BTreeMap<JobId, u64>,
     results: BTreeMap<String, StoredResult>,
     workers: BTreeMap<String, WorkerId>,
     next_id: u64,
@@ -114,6 +115,7 @@ impl Scheduler {
             jobs: BTreeMap::new(),
             queue: BinaryHeap::new(),
             leases: BTreeMap::new(),
+            last_generation: BTreeMap::new(),
             results: BTreeMap::new(),
             workers: BTreeMap::new(),
             next_id: 1,
@@ -177,6 +179,14 @@ impl Scheduler {
                 break ranked;
             }
         };
+        if self
+            .last_generation
+            .get(&ranked.id)
+            .is_some_and(|last| generation <= *last)
+        {
+            self.queue.push(ranked);
+            return Err(WorkError::StaleLease);
+        }
         let job = self.jobs.get_mut(&ranked.id).ok_or(WorkError::Unknown)?;
         job.state = JobState::Leased;
         job.attempts = job.attempts.saturating_add(1);
@@ -186,6 +196,7 @@ impl Scheduler {
             generation,
             until_unix: now_unix.saturating_add(lease_secs),
         };
+        self.last_generation.insert(ranked.id, generation);
         self.leases.insert(ranked.id, lease);
         Ok(lease)
     }
@@ -311,22 +322,14 @@ impl Scheduler {
     }
 
     fn release_expired(&mut self, now_unix: u64) {
-        let expired: Vec<JobId> = self
+        let expired: Vec<Lease> = self
             .leases
-            .iter()
-            .filter(|(_, lease)| now_unix > lease.until_unix)
-            .map(|(id, _)| *id)
+            .values()
+            .filter(|lease| now_unix > lease.until_unix)
+            .copied()
             .collect();
-        for id in expired {
-            self.leases.remove(&id);
-            self.leased = self.leased.saturating_sub(1);
-            if let Some(job) = self.jobs.get_mut(&id) {
-                if job.state == JobState::Leased {
-                    job.state = JobState::Ready;
-                    let priority = job.priority;
-                    self.enqueue(id, priority);
-                }
-            }
+        for lease in expired {
+            let _ = self.fail(lease.job, lease.generation);
         }
     }
 
@@ -526,12 +529,29 @@ mod tests {
         let id = sched.submit(1, BTreeSet::new(), 3);
         let first = sched.claim("worker-a", 1, 10, 5).unwrap();
         assert_eq!(first.job, id);
+        assert_eq!(
+            sched.claim("worker-a", 1, 16, 5),
+            Err(WorkError::StaleLease)
+        );
+        assert_eq!(sched.state(id), Some(JobState::Ready));
         let second = sched.claim("worker-a", 2, 16, 5).unwrap();
         assert_eq!(second.generation, 2);
         assert_eq!(
             sched.complete(id, 1, "late", b"no".to_vec(), true),
             Err(WorkError::StaleLease)
         );
+    }
+
+    #[test]
+    fn expiry_exhausts_attempts_and_cancels_blocked_dependents() {
+        let mut sched = Scheduler::new(1);
+        sched.register_worker(WorkerId::parse("worker-a").unwrap());
+        let job = sched.submit(1, BTreeSet::new(), 1);
+        let dependent = sched.submit(2, BTreeSet::from([job]), 1);
+        assert_eq!(sched.claim("worker-a", 1, 10, 5).unwrap().job, job);
+        assert_eq!(sched.claim("worker-a", 2, 16, 5), Err(WorkError::Unknown));
+        assert_eq!(sched.state(job), Some(JobState::Failed));
+        assert_eq!(sched.state(dependent), Some(JobState::Cancelled));
     }
 
     #[test]
