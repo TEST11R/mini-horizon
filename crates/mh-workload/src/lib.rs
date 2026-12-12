@@ -133,12 +133,21 @@ impl Scheduler {
         let id = JobId(self.next_id);
         self.next_id += 1;
         let ready = deps.iter().all(|dep| self.is_succeeded(*dep));
-        let state = if ready {
+        let impossible = deps.iter().any(|dep| {
+            self.jobs
+                .get(dep)
+                .is_none_or(|parent| matches!(parent.state, JobState::Failed | JobState::Cancelled))
+        });
+        let state = if max_attempts == 0 {
+            JobState::Failed
+        } else if impossible {
+            JobState::Cancelled
+        } else if ready {
             JobState::Ready
         } else {
             JobState::Blocked
         };
-        if ready {
+        if state == JobState::Ready {
             self.enqueue(id, priority);
         }
         self.jobs.insert(
@@ -278,6 +287,14 @@ impl Scheduler {
     pub fn cancel(&mut self, job: JobId) -> Result<(), WorkError> {
         if !self.jobs.contains_key(&job) {
             return Err(WorkError::Unknown);
+        }
+        // A terminal outcome must remain immutable, including its
+        // idempotent completion receipt and dependent placement decisions.
+        if matches!(
+            self.state(job),
+            Some(JobState::Succeeded | JobState::Failed | JobState::Cancelled)
+        ) {
+            return Ok(());
         }
         self.mark_cancelled(job);
         self.cancel_unreachable();
@@ -552,6 +569,43 @@ mod tests {
         assert_eq!(sched.claim("worker-a", 2, 16, 5), Err(WorkError::Unknown));
         assert_eq!(sched.state(job), Some(JobState::Failed));
         assert_eq!(sched.state(dependent), Some(JobState::Cancelled));
+    }
+
+    #[test]
+    fn submission_refuses_impossible_dependencies_and_zero_attempts() {
+        let mut sched = Scheduler::new(1);
+        sched.register_worker(WorkerId::parse("worker-a").unwrap());
+        let disabled = sched.submit(9, BTreeSet::new(), 0);
+        let dependent = sched.submit(8, BTreeSet::from([disabled]), 1);
+        let unknown = sched.submit(7, BTreeSet::from([JobId(999)]), 1);
+        let runnable = sched.submit(1, BTreeSet::new(), 1);
+        assert_eq!(sched.state(disabled), Some(JobState::Failed));
+        assert_eq!(sched.state(dependent), Some(JobState::Cancelled));
+        assert_eq!(sched.state(unknown), Some(JobState::Cancelled));
+        assert_eq!(sched.claim("worker-a", 1, 10, 5).unwrap().job, runnable);
+    }
+
+    #[test]
+    fn cancel_preserves_terminal_outcomes_and_replay() {
+        let mut sched = Scheduler::new(1);
+        sched.register_worker(WorkerId::parse("worker-a").unwrap());
+        let job = sched.submit(1, BTreeSet::new(), 1);
+        let lease = sched.claim("worker-a", 1, 10, 5).unwrap();
+        let output = b"done".to_vec();
+        sched
+            .complete(job, lease.generation, "key", output.clone(), true)
+            .unwrap();
+        sched.cancel(job).unwrap();
+        assert_eq!(sched.state(job), Some(JobState::Succeeded));
+        assert_eq!(
+            sched.complete(job, lease.generation, "key", output.clone(), true),
+            Ok(output)
+        );
+        let dependent = sched.submit(1, BTreeSet::from([job]), 1);
+        assert_eq!(sched.state(dependent), Some(JobState::Ready));
+        let failed = sched.submit(9, BTreeSet::new(), 0);
+        sched.cancel(failed).unwrap();
+        assert_eq!(sched.state(failed), Some(JobState::Failed));
     }
 
     #[test]
