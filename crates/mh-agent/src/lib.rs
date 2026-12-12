@@ -80,6 +80,13 @@ impl AgentDirectory {
     }
 
     pub fn register(&mut self, agent: Agent) -> Result<(), AgentError> {
+        if let Some(current) = self.agents.get(agent.id.as_str()) {
+            return if current == &agent {
+                Ok(())
+            } else {
+                Err(AgentError::Denied)
+            };
+        }
         self.push_audit("registry", "register")?;
         self.agents.insert(agent.id.as_str().to_owned(), agent);
         Ok(())
@@ -307,6 +314,34 @@ mod tests {
             budget_remaining: 2,
             last_seen_unix: 10,
         }
+    }
+
+    #[test]
+    fn duplicate_registration_cannot_replace_identity_or_restore_revoked_access() {
+        let mut dir = AgentDirectory::default();
+        dir.register(agent()).unwrap();
+        dir.register(agent()).unwrap();
+
+        let mut replacement = agent();
+        replacement.tenant = BoundedName::parse("tenant-b").unwrap();
+        replacement.credential_version = 2;
+        assert_eq!(dir.register(replacement), Err(AgentError::Denied));
+        assert_eq!(
+            dir.present("planner", 1, 12, 20, 5)
+                .unwrap()
+                .tenant
+                .as_str(),
+            "tenant-a"
+        );
+
+        dir.rotate("planner").unwrap();
+        assert_eq!(dir.register(agent()), Err(AgentError::Denied));
+        dir.revoke("planner").unwrap();
+        assert_eq!(dir.register(agent()), Err(AgentError::Denied));
+        assert_eq!(
+            dir.present("planner", 2, 12, 20, 5),
+            Err(AgentError::Revoked)
+        );
     }
 
     #[test]

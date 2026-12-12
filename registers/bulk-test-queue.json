@@ -5,6 +5,13 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-AGENT-REGISTRATION-CUSTODY",
+      "work": "Verify independent M14 connector identities and agent registrations through the consolidated suite, including duplicate registration after credential rotation and revocation",
+      "requires": "This batch on top of 3fde2680a806e833c054c7159f4ae3da13694323 and the locked dependencies",
+      "command": ["sh", "scripts/verify.sh"],
+      "status": "pending"
+    },
+    {
       "id": "MH-SESSION-LINK-BULK-20261212",
       "work": "Full dependency-linked Mini Horizon regression for terminal scheduler outcomes, payload budget, stale heartbeat closure, canonical lab flags and half-close credit",
       "command": [
