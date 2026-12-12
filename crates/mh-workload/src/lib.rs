@@ -68,6 +68,8 @@ pub enum WorkError {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct StoredResult {
+    job: JobId,
+    generation: u64,
     output: Vec<u8>,
 }
 
@@ -204,8 +206,11 @@ impl Scheduler {
             return Err(WorkError::Cancelled);
         }
         if let Some(prev) = self.results.get(idempotency_key) {
-            if prev.output != output {
+            if prev.job != job || prev.output != output {
                 return Err(WorkError::IdempotencyConflict);
+            }
+            if prev.generation != generation {
+                return Err(WorkError::StaleLease);
             }
             return Ok(prev.output.clone());
         }
@@ -227,6 +232,8 @@ impl Scheduler {
         self.results.insert(
             idempotency_key.to_owned(),
             StoredResult {
+                job,
+                generation,
                 output: output.clone(),
             },
         );
@@ -427,6 +434,37 @@ mod tests {
         assert_eq!(
             sched.dispatch_off_box(true),
             Err(WorkError::RemoteUnqualified)
+        );
+    }
+
+    #[test]
+    fn completion_replay_is_bound_to_the_original_job_and_generation() {
+        let mut sched = Scheduler::new(2);
+        sched.register_worker(WorkerId::parse("worker-a").unwrap());
+        let first = sched.submit(1, BTreeSet::new(), 1);
+        let second = sched.submit(1, BTreeSet::new(), 1);
+        assert_eq!(sched.claim("worker-a", 7, 10, 10).unwrap().job, first);
+        assert_eq!(sched.claim("worker-a", 8, 10, 10).unwrap().job, second);
+        let output = b"same result".to_vec();
+        sched
+            .complete(first, 7, "request-a", output.clone(), true)
+            .unwrap();
+        assert_eq!(
+            sched.complete(first, 9, "request-a", output.clone(), true),
+            Err(WorkError::StaleLease)
+        );
+        assert_eq!(
+            sched.complete(second, 8, "request-a", output.clone(), true),
+            Err(WorkError::IdempotencyConflict)
+        );
+        assert_eq!(sched.state(second), Some(JobState::Leased));
+        assert_eq!(
+            sched.complete(first, 7, "request-a", output.clone(), true),
+            Ok(output.clone())
+        );
+        assert_eq!(
+            sched.complete(second, 8, "request-b", output.clone(), true),
+            Ok(output)
         );
     }
 
