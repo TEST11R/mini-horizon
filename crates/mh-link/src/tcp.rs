@@ -123,8 +123,12 @@ pub async fn serve_connection(
                                 },
                             )
                             .await?;
+                            if inbound.fin {
+                                let _ = mux.retire(id);
+                            }
                         }
                         Err(MuxError::Credit | MuxError::Quota) => {
+                            let _ = mux.reset(id).and_then(|()| mux.retire(id));
                             write_frame(sock, &Frame::StreamReset { id, code: 3 }).await?;
                         }
                         Err(_) => {
@@ -135,7 +139,7 @@ pub async fn serve_connection(
                         let _ = mux.grant(id, credit);
                     }
                     Frame::StreamReset { id, .. } => {
-                        let _ = mux.reset(id);
+                        let _ = mux.reset(id).and_then(|()| mux.retire(id));
                     }
                     Frame::Result { .. }
                     | Frame::HelloOk
@@ -337,6 +341,57 @@ mod tests {
 
     fn permit() -> LaboratoryPermit {
         LaboratoryPermit::acknowledge_not_production()
+    }
+
+    #[tokio::test]
+    async fn finished_and_reset_streams_release_slots_on_the_same_connection() {
+        let guard = LaboratoryGuard::memory();
+        let session = Arc::new(Mutex::new(PeerSession::new(guard, fixture::NOW)));
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = laboratory_serve(listener, session, permit()).await;
+        });
+        let mut sock = TcpStream::connect(addr).await.unwrap();
+        write_frame(
+            &mut sock,
+            &Frame::Hello {
+                peer: fixture::CALLER.into(),
+                hybrid_required: false,
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(read_frame(&mut sock).await.unwrap(), Frame::HelloOk);
+        for id in 1..=20 {
+            write_frame(&mut sock, &Frame::OpenStream { id })
+                .await
+                .unwrap();
+            assert!(matches!(
+                read_frame(&mut sock).await.unwrap(),
+                Frame::StreamCredit { id: received, .. } if received == id
+            ));
+            if id % 2 == 0 {
+                write_frame(&mut sock, &Frame::StreamReset { id, code: 3 })
+                    .await
+                    .unwrap();
+            } else {
+                let finished = Frame::StreamData {
+                    id,
+                    fin: true,
+                    payload: vec![42],
+                };
+                write_frame(&mut sock, &finished).await.unwrap();
+                assert_eq!(read_frame(&mut sock).await.unwrap(), finished);
+            }
+        }
+        write_frame(&mut sock, &Frame::OpenStream { id: 1 })
+            .await
+            .unwrap();
+        assert_eq!(
+            read_frame(&mut sock).await.unwrap(),
+            Frame::StreamReset { id: 1, code: 3 }
+        );
     }
 
     #[tokio::test]

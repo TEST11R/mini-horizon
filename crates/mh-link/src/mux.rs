@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub const DEFAULT_MAX_STREAMS: usize = 8;
 pub const DEFAULT_CREDIT: u32 = 4_096;
+const DEFAULT_STREAM_HISTORY: usize = 4_096;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum MuxError {
@@ -36,6 +37,7 @@ struct Stream {
 pub struct StreamMux {
     max_streams: usize,
     initial_credit: u32,
+    max_stream_ids: usize,
     streams: BTreeMap<u32, Stream>,
     retired: BTreeSet<u32>,
 }
@@ -46,8 +48,17 @@ impl StreamMux {
     }
 
     pub fn with_limits(max_streams: usize, initial_credit: u32) -> Self {
+        Self::with_stream_history(
+            max_streams,
+            initial_credit,
+            DEFAULT_STREAM_HISTORY.max(max_streams),
+        )
+    }
+
+    fn with_stream_history(max_streams: usize, initial_credit: u32, max_stream_ids: usize) -> Self {
         Self {
             max_streams,
+            max_stream_ids,
             initial_credit,
             streams: BTreeMap::new(),
             retired: BTreeSet::new(),
@@ -64,7 +75,10 @@ impl StreamMux {
         if self.streams.contains_key(&id) {
             return Err(MuxError::Duplicate);
         }
-        if self.streams.len() >= self.max_streams {
+        // Reserve space for every accepted ID until the connection ends.
+        if self.streams.len() >= self.max_streams
+            || self.retired.len() + self.streams.len() >= self.max_stream_ids
+        {
             return Err(MuxError::Quota);
         }
         self.streams.insert(
@@ -147,6 +161,19 @@ impl StreamMux {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stream_history_is_bounded_without_allowing_id_reuse() {
+        let mut mux = StreamMux::with_stream_history(1, 4, 2);
+        for id in [9, 3] {
+            mux.open(id).unwrap();
+            mux.reset(id).unwrap();
+            mux.retire(id).unwrap();
+        }
+        assert!(mux.is_empty());
+        assert_eq!(mux.open(9), Err(MuxError::Closed));
+        assert_eq!(mux.open(4), Err(MuxError::Quota));
+    }
 
     #[test]
     fn two_streams_stay_independent_until_half_close() {
