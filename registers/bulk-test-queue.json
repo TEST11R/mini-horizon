@@ -5,6 +5,13 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-LINK-STREAM-ADMISSION",
+      "work": "Run the consolidated Mini Horizon suite with stream admission checked before consuming an AMF grant",
+      "requires": "This batch on top of 1d9a3b86ec0c7b79bdec34528d88a86449ed5d7e and the locked dependencies",
+      "command": ["sh", "scripts/verify.sh"],
+      "status": "pending"
+    },
+    {
       "id": "MH-LINK-GUARDED-STREAM-REVOCATION",
       "work": "Run the consolidated Mini Horizon suite with per-identity revocation of open AMF laboratory streams",
       "requires": "This batch on top of a5e132d326b17ba5229744a1e284c23539838ac8 and the locked dependencies",

@@ -160,13 +160,18 @@ impl StreamQuota {
         }
     }
 
-    pub fn open_stream(&mut self, id: u32) -> Result<(), SessionError> {
+    pub fn check_open(&self, id: u32) -> Result<(), SessionError> {
         if id == 0 || self.open.contains_key(&id) {
             return Err(SessionError::Closed);
         }
         if self.open.len() >= self.max_streams {
             return Err(SessionError::Quota);
         }
+        Ok(())
+    }
+
+    pub fn open_stream(&mut self, id: u32) -> Result<(), SessionError> {
+        self.check_open(id)?;
         self.open.insert(id, ());
         Ok(())
     }

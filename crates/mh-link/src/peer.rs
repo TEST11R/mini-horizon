@@ -149,9 +149,9 @@ impl PeerSession {
             body.policy_revision,
         )
         .map_err(|_| CallError::GuardInvalid)?;
-        self.guard
-            .authorize(&scope, body.now_unix)
-            .map_err(map_denial)?;
+        if self.fence.current() == body.generation {
+            self.streams.check_open(id).map_err(map_session)?;
+        }
         let open = StreamOpen {
             request_id: id,
             scope,
@@ -161,6 +161,9 @@ impl PeerSession {
             max_total_bytes: 4096,
         };
         let receiver = StreamReceiver::new(&open).map_err(|_| CallError::Stream)?;
+        self.guard
+            .authorize(&open.scope, body.now_unix)
+            .map_err(map_denial)?;
         self.admit_generation(body.generation)?;
         self.streams.open_stream(id).map_err(map_session)?;
         self.receivers.insert(
@@ -354,7 +357,11 @@ mod tests {
         peer.half_close(1).unwrap();
         assert_eq!(peer.push_data(1, 1, vec![9]), Err(CallError::Stream));
         peer.open_stream(2, &body(6, &[6])).unwrap();
-        assert_eq!(peer.open_stream(3, &body(7, &[7])), Err(CallError::Quota));
+        let mut retry = body(7, &[7]);
+        assert_eq!(peer.open_stream(3, &retry), Err(CallError::Quota));
+        retry.generation = 2;
+        peer.open_stream(3, &retry).unwrap();
+        assert_eq!(peer.push_data(2, 0, vec![9]), Err(CallError::Closed));
     }
 
     #[test]
