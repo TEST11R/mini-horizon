@@ -35,13 +35,19 @@ pub enum CallError {
     Closed,
 }
 
+struct GuardedReceiver {
+    tenant: String,
+    caller: String,
+    receiver: StreamReceiver,
+}
+
 pub struct PeerSession {
     guard: LaboratoryGuard,
     fence: GenerationFence,
     clock: HeartbeatClock,
     streams: StreamQuota,
-    receivers: BTreeMap<u32, StreamReceiver>,
-    revoked: BTreeSet<(String, String)>,
+    receivers: BTreeMap<u32, GuardedReceiver>,
+    revoked: BTreeMap<String, BTreeSet<String>>,
     max_payload: usize,
 }
 
@@ -55,7 +61,7 @@ impl PeerSession {
             clock,
             streams: StreamQuota::new(2),
             receivers: BTreeMap::new(),
-            revoked: BTreeSet::new(),
+            revoked: BTreeMap::new(),
             max_payload: 4_096,
         }
     }
@@ -65,7 +71,10 @@ impl PeerSession {
     }
 
     pub fn revoke_peer(&mut self, tenant: &str, caller: &str) {
-        self.revoked.insert((tenant.to_owned(), caller.to_owned()));
+        self.revoked
+            .entry(tenant.to_owned())
+            .or_default()
+            .insert(caller.to_owned());
     }
 
     fn admit_generation(&mut self, generation: u64) -> Result<(), CallError> {
@@ -92,7 +101,8 @@ impl PeerSession {
         }
         if self
             .revoked
-            .contains(&(body.tenant.clone(), body.caller.clone()))
+            .get(&body.tenant)
+            .is_some_and(|callers| callers.contains(&body.caller))
         {
             return Err(CallError::SessionRevoked);
         }
@@ -123,7 +133,8 @@ impl PeerSession {
         self.clock.check(body.now_unix).map_err(map_session)?;
         if self
             .revoked
-            .contains(&(body.tenant.clone(), body.caller.clone()))
+            .get(&body.tenant)
+            .is_some_and(|callers| callers.contains(&body.caller))
         {
             return Err(CallError::SessionRevoked);
         }
@@ -152,20 +163,37 @@ impl PeerSession {
         let receiver = StreamReceiver::new(&open).map_err(|_| CallError::Stream)?;
         self.admit_generation(body.generation)?;
         self.streams.open_stream(id).map_err(map_session)?;
-        self.receivers.insert(id, receiver);
+        self.receivers.insert(
+            id,
+            GuardedReceiver {
+                tenant: body.tenant.clone(),
+                caller: body.caller.clone(),
+                receiver,
+            },
+        );
         Ok(())
     }
 
+    fn stream_receiver(&mut self, id: u32) -> Result<&mut StreamReceiver, CallError> {
+        let stream = self.receivers.get_mut(&id).ok_or(CallError::Closed)?;
+        if self
+            .revoked
+            .get(&stream.tenant)
+            .is_some_and(|callers| callers.contains(&stream.caller))
+        {
+            return Err(CallError::SessionRevoked);
+        }
+        Ok(&mut stream.receiver)
+    }
+
     pub fn push_data(&mut self, id: u32, sequence: u64, payload: Vec<u8>) -> Result<(), CallError> {
-        let receiver = self.receivers.get_mut(&id).ok_or(CallError::Closed)?;
-        receiver
+        self.stream_receiver(id)?
             .accept(StreamFrame::Data { sequence, payload })
             .map_err(|_| CallError::Stream)
     }
 
     pub fn half_close(&mut self, id: u32) -> Result<(), CallError> {
-        let receiver = self.receivers.get_mut(&id).ok_or(CallError::Closed)?;
-        receiver
+        self.stream_receiver(id)?
             .accept(StreamFrame::HalfClose)
             .map_err(|_| CallError::Stream)
     }
@@ -266,6 +294,40 @@ mod tests {
         let mut peer = PeerSession::new(guard, 20);
         peer.revoke_peer("tenant-a", "caller-1");
         assert_eq!(peer.invoke(&body(4, b"ok")), Err(CallError::SessionRevoked));
+    }
+
+    #[test]
+    fn revocation_fences_open_streams_for_only_the_target_identity() {
+        let guard = LaboratoryGuard::memory();
+        let first = body(10, b"first");
+        let mut second = body(11, b"second");
+        second.tenant = "tenant-b".into();
+        for request in [&first, &second] {
+            let scope = invocation(
+                &request.tenant,
+                &request.caller,
+                &request.service,
+                &request.operation,
+                &request.payload,
+                request.expires_at_unix,
+                request.nonce,
+                request.policy_revision,
+            )
+            .unwrap();
+            guard.insert(&grant_for(scope)).unwrap();
+        }
+        let mut peer = PeerSession::new(guard, 20);
+        peer.open_stream(1, &first).unwrap();
+        peer.open_stream(2, &second).unwrap();
+        peer.push_data(1, 0, vec![1]).unwrap();
+        peer.revoke_peer(&first.tenant, &first.caller);
+        assert_eq!(
+            peer.push_data(1, 1, vec![2]),
+            Err(CallError::SessionRevoked)
+        );
+        assert_eq!(peer.half_close(1), Err(CallError::SessionRevoked));
+        peer.push_data(2, 0, vec![3]).unwrap();
+        peer.half_close(2).unwrap();
     }
 
     #[test]
