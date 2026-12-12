@@ -202,6 +202,32 @@ impl AgentDirectory {
         Ok(version)
     }
 
+    /// Refresh liveness for an identity verified by the caller's transport.
+    /// The caller supplies the local receive time from its trusted clock.
+    pub fn record_heartbeat(
+        &mut self,
+        tenant: &str,
+        agent: &str,
+        credential_version: u64,
+        received_at_unix: u64,
+    ) -> Result<(), AgentError> {
+        let record = self.agents.get_mut(agent).ok_or(AgentError::Unknown)?;
+        if record.tenant.as_str() != tenant {
+            return Err(AgentError::Denied);
+        }
+        if record.revoked {
+            return Err(AgentError::Revoked);
+        }
+        if record.credential_version != credential_version {
+            return Err(AgentError::StaleCredential);
+        }
+        if received_at_unix < record.last_seen_unix {
+            return Err(AgentError::Unavailable);
+        }
+        record.last_seen_unix = received_at_unix;
+        Ok(())
+    }
+
     pub fn present(
         &self,
         agent: &str,
@@ -223,7 +249,9 @@ impl AgentDirectory {
         if record.budget_remaining == 0 {
             return Err(AgentError::Budget);
         }
-        if now_unix.saturating_sub(record.last_seen_unix) > availability_window {
+        if now_unix < record.last_seen_unix
+            || now_unix - record.last_seen_unix > availability_window
+        {
             return Err(AgentError::Unavailable);
         }
         Ok(record)
@@ -340,6 +368,42 @@ mod tests {
         assert_eq!(dir.register(agent()), Err(AgentError::Denied));
         assert_eq!(
             dir.present("planner", 2, 12, 20, 5),
+            Err(AgentError::Revoked)
+        );
+    }
+
+    #[test]
+    fn reconnect_heartbeat_preserves_tenant_and_credential_fences() {
+        let mut dir = AgentDirectory::default();
+        dir.register(agent()).unwrap();
+        dir.rotate("planner").unwrap();
+        assert_eq!(
+            dir.present("planner", 2, 17, 30, 5),
+            Err(AgentError::Unavailable)
+        );
+        assert_eq!(
+            dir.record_heartbeat("tenant-b", "planner", 2, 17),
+            Err(AgentError::Denied)
+        );
+        assert_eq!(
+            dir.record_heartbeat("tenant-a", "planner", 1, 17),
+            Err(AgentError::StaleCredential)
+        );
+        dir.record_heartbeat("tenant-a", "planner", 2, 17).unwrap();
+        assert_eq!(
+            dir.record_heartbeat("tenant-a", "planner", 2, 16),
+            Err(AgentError::Unavailable)
+        );
+        assert_eq!(
+            dir.present("planner", 2, 16, 30, 5),
+            Err(AgentError::Unavailable)
+        );
+        let record = dir.present("planner", 2, 18, 30, 5).unwrap();
+        assert_eq!(record.last_seen_unix, 17);
+        assert_eq!(record.budget_remaining, 2);
+        dir.revoke("planner").unwrap();
+        assert_eq!(
+            dir.record_heartbeat("tenant-a", "planner", 2, 18),
             Err(AgentError::Revoked)
         );
     }
