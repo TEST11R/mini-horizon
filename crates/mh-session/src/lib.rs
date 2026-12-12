@@ -81,15 +81,29 @@ pub struct OutboundQueue {
     heartbeats: VecDeque<Outbound>,
     data: VecDeque<Outbound>,
     cap: usize,
+    byte_limit: usize,
+    queued_bytes: usize,
 }
 
 impl OutboundQueue {
+    /// Bound both frame count and payload bytes. The default admits up to
+    /// 32 KiB of payload per configured frame slot in aggregate.
     pub fn new(cap: usize) -> Self {
+        Self::with_byte_limit(cap, cap.saturating_mul(32 * 1024))
+    }
+
+    pub fn with_byte_limit(cap: usize, byte_limit: usize) -> Self {
         Self {
             heartbeats: VecDeque::new(),
             data: VecDeque::new(),
             cap,
+            byte_limit,
+            queued_bytes: 0,
         }
+    }
+
+    pub const fn queued_bytes(&self) -> usize {
+        self.queued_bytes
     }
 
     pub fn push(&mut self, item: Outbound) -> Result<(), SessionError> {
@@ -98,15 +112,30 @@ impl OutboundQueue {
         }
         match item {
             Outbound::Heartbeat { .. } => self.heartbeats.push_back(item),
-            Outbound::Data { .. } => self.data.push_back(item),
+            Outbound::Data { ref bytes, .. } => {
+                let total = self
+                    .queued_bytes
+                    .checked_add(bytes.len())
+                    .ok_or(SessionError::Quota)?;
+                if total > self.byte_limit {
+                    return Err(SessionError::Quota);
+                }
+                self.queued_bytes = total;
+                self.data.push_back(item);
+            }
         }
         Ok(())
     }
 
     pub fn pop(&mut self) -> Option<Outbound> {
-        self.heartbeats
-            .pop_front()
-            .or_else(|| self.data.pop_front())
+        if let Some(heartbeat) = self.heartbeats.pop_front() {
+            return Some(heartbeat);
+        }
+        let item = self.data.pop_front()?;
+        if let Outbound::Data { ref bytes, .. } = item {
+            self.queued_bytes -= bytes.len();
+        }
+        Some(item)
     }
 
     pub fn len(&self) -> usize {
@@ -290,6 +319,13 @@ impl LaboratorySession {
         if self.closed {
             return Err(SessionError::Closed);
         }
+        // A late or backwards heartbeat cannot revive an expired connection.
+        // A fresh transport must construct a fresh session instead.
+        if now_unix == 0 || (self.clock.last_unix != 0 && self.clock.check(now_unix).is_err()) {
+            self.closed = true;
+            self.streams.clear();
+            return Err(SessionError::HeartbeatStale);
+        }
         self.clock.beat(now_unix);
         Ok(())
     }
@@ -300,6 +336,7 @@ impl LaboratorySession {
         }
         if self.clock.check(now_unix).is_err() {
             self.closed = true;
+            self.streams.clear();
             return Err(SessionError::HeartbeatStale);
         }
         self.streams.open_stream(id)
@@ -349,6 +386,40 @@ mod tests {
         q.push(Outbound::Heartbeat { generation: 3 }).unwrap();
         assert_eq!(q.pop(), Some(Outbound::Heartbeat { generation: 3 }));
         assert!(matches!(q.pop(), Some(Outbound::Data { .. })));
+    }
+
+    #[test]
+    fn queue_payload_budget_is_recovered_on_pop() {
+        let mut q = OutboundQueue::with_byte_limit(4, 5);
+        let data = |n| Outbound::Data {
+            stream_id: 1,
+            bytes: vec![0; n],
+        };
+        q.push(data(4)).unwrap();
+        assert_eq!(q.push(data(2)), Err(SessionError::Quota));
+        assert_eq!(q.queued_bytes(), 4);
+        q.push(Outbound::Heartbeat { generation: 1 }).unwrap();
+        assert_eq!(q.pop(), Some(Outbound::Heartbeat { generation: 1 }));
+        assert_eq!(q.queued_bytes(), 4);
+        assert_eq!(q.pop(), Some(data(4)));
+        assert_eq!(q.queued_bytes(), 0);
+        q.push(data(5)).unwrap();
+        assert_eq!(q.push(data(1)), Err(SessionError::Quota));
+    }
+
+    #[test]
+    fn late_or_backward_heartbeat_cannot_revive_a_session() {
+        for now in [9, 16] {
+            let mut session = LaboratorySession::new(5, 2);
+            session.beat(10).unwrap();
+            session.open_stream(1, 10).unwrap();
+            assert_eq!(session.beat(now), Err(SessionError::HeartbeatStale));
+            assert!(session.is_closed());
+            assert_eq!(session.beat(17), Err(SessionError::Closed));
+            assert_eq!(session.open_stream(2, 17), Err(SessionError::Closed));
+        }
+        let mut invalid = LaboratorySession::new(5, 1);
+        assert_eq!(invalid.beat(0), Err(SessionError::HeartbeatStale));
     }
 
     #[test]

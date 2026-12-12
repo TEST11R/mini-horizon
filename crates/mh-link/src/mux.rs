@@ -112,7 +112,7 @@ impl StreamMux {
     pub fn grant(&mut self, id: u32, credit: u32) -> Result<(), MuxError> {
         let initial = self.initial_credit;
         let stream = self.stream_mut(id)?;
-        if stream.reset {
+        if stream.reset || stream.recv_fin {
             return Err(MuxError::Closed);
         }
         let cap = initial.saturating_mul(4).max(initial);
@@ -210,6 +210,7 @@ mod tests {
         mux.open(1).unwrap();
         assert_eq!(mux.retire(1).unwrap_err(), MuxError::Invalid);
         assert!(mux.push(1, b"ab", true).unwrap().fin);
+        assert_eq!(mux.grant(1, 1), Err(MuxError::Closed));
         mux.retire(1).unwrap();
         assert_eq!(mux.open(1).unwrap_err(), MuxError::Closed);
         assert_eq!(mux.push(1, b"z", false).unwrap_err(), MuxError::Closed);

@@ -141,7 +141,7 @@ pub fn decode(mut input: &[u8]) -> Result<Frame, CodecError> {
     input = &input[1..];
     match tag {
         1 => {
-            let hybrid_required = read_u8(&mut input)? == 1;
+            let hybrid_required = read_bool(&mut input)?;
             let peer = take_str(&mut input)?.to_owned();
             finish(input)?;
             Ok(Frame::Hello {
@@ -210,7 +210,7 @@ pub fn decode(mut input: &[u8]) -> Result<Frame, CodecError> {
         }
         8 => {
             let id = read_u32(&mut input)?;
-            let fin = read_u8(&mut input)? == 1;
+            let fin = read_bool(&mut input)?;
             let payload = take_bytes(&mut input)?.to_vec();
             finish(input)?;
             Ok(Frame::StreamData { id, fin, payload })
@@ -254,6 +254,15 @@ fn read_u8(input: &mut &[u8]) -> Result<u8, CodecError> {
     let byte = *input.first().ok_or(CodecError::Truncated)?;
     *input = &input[1..];
     Ok(byte)
+}
+
+fn read_bool(input: &mut &[u8]) -> Result<bool, CodecError> {
+    match read_u8(input)? {
+        0 => Ok(false),
+        1 => Ok(true),
+        // Reject ambiguous encodings rather than treating invalid flags as false.
+        _ => Err(CodecError::UnknownTag),
+    }
 }
 
 fn read_u16(input: &mut &[u8]) -> Result<u16, CodecError> {
@@ -302,6 +311,25 @@ fn take_bytes<'a>(input: &mut &'a [u8]) -> Result<&'a [u8], CodecError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn malformed_boolean_flags_are_rejected() {
+        let mut hello = encode(&Frame::Hello {
+            peer: "peer".into(),
+            hybrid_required: true,
+        })
+        .unwrap();
+        hello[5] = 2;
+        assert_eq!(decode(&hello), Err(CodecError::UnknownTag));
+        let mut stream = encode(&Frame::StreamData {
+            id: 1,
+            fin: true,
+            payload: vec![1],
+        })
+        .unwrap();
+        stream[9] = 255;
+        assert_eq!(decode(&stream), Err(CodecError::UnknownTag));
+    }
 
     #[test]
     fn invoke_frame_roundtrips() {

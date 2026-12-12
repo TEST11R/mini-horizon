@@ -5,38 +5,63 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-SESSION-LINK-BULK-20261212",
+      "work": "Full dependency-linked Mini Horizon regression for terminal scheduler outcomes, payload budget, stale heartbeat closure, canonical lab flags and half-close credit",
+      "command": [
+        "sh",
+        "scripts/verify.sh"
+      ],
+      "status": "pending",
+      "scope": "srv22075 Rust 1.89 isolated rustc unit harnesses passed 10 workload, 9 session and 6 codec/mux tests. No linked ANP or deployment qualification. Evidence /data/arcum-lab/mh-workload-bulk.AKnqIuQY/test.log and /data/arcum-lab/mh-session-link-bulk.EH25fXXp/{session,link}.log."
+    },
+    {
       "id": "MH-WORKLOAD-LEASE-RECOVERY",
       "work": "Run the consolidated Mini Horizon suite with stale lease rejection and bounded expiry retries",
       "requires": "This batch on top of e6f91e50b8e68599c1162ca20ef0a81e1fd3f4f6 and the locked dependencies",
-      "command": ["sh", "scripts/verify.sh"],
+      "command": [
+        "sh",
+        "scripts/verify.sh"
+      ],
       "status": "pending"
     },
     {
       "id": "MH-WORKLOAD-COMPLETION-FENCE",
       "work": "Run the consolidated Mini Horizon suite with completion replay scoped to the original job and generation",
       "requires": "This batch on top of 11339afbfb37c1a931e1b0cc28b0a1398299997c and the locked dependencies",
-      "command": ["sh", "scripts/verify.sh"],
+      "command": [
+        "sh",
+        "scripts/verify.sh"
+      ],
       "status": "pending"
     },
     {
       "id": "MH-LINK-STREAM-ADMISSION",
       "work": "Run the consolidated Mini Horizon suite with stream admission checked before consuming an AMF grant",
       "requires": "This batch on top of 1d9a3b86ec0c7b79bdec34528d88a86449ed5d7e and the locked dependencies",
-      "command": ["sh", "scripts/verify.sh"],
+      "command": [
+        "sh",
+        "scripts/verify.sh"
+      ],
       "status": "pending"
     },
     {
       "id": "MH-LINK-GUARDED-STREAM-REVOCATION",
       "work": "Run the consolidated Mini Horizon suite with per-identity revocation of open AMF laboratory streams",
       "requires": "This batch on top of a5e132d326b17ba5229744a1e284c23539838ac8 and the locked dependencies",
-      "command": ["sh", "scripts/verify.sh"],
+      "command": [
+        "sh",
+        "scripts/verify.sh"
+      ],
       "status": "pending"
     },
     {
       "id": "MH-LINK-STREAM-LIFECYCLE",
       "work": "Run the consolidated Mini Horizon suite with TCP stream completion, reset and bounded stream-ID history",
       "requires": "This batch on top of 8d13ec4f6ad6b78986f38f1822fd8b47acae1982 and the locked dependencies",
-      "command": ["sh", "scripts/verify.sh"],
+      "command": [
+        "sh",
+        "scripts/verify.sh"
+      ],
       "status": "pending"
     },
     {
