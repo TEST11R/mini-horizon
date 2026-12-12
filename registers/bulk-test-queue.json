@@ -5,6 +5,13 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-WORKLOAD-ELIGIBLE-CLAIM",
+      "work": "Run the consolidated Mini Horizon suite with eligible workload selection after an expired lease",
+      "requires": "This batch on top of 59d15251580900246cdb0bd76748bfd5b2725799 and the locked dependencies",
+      "command": ["sh", "scripts/verify.sh"],
+      "status": "pending"
+    },
+    {
       "id": "MH-AGENT-HEARTBEAT-CUSTODY",
       "work": "Exercise authenticated enrolled agent heartbeat updates and reconnect against the live directory after transport and persistence qualification",
       "requires": "This batch on top of f592bacb90626599ebf123548b83f67cb025765f, an authenticated transport and durable agent directory",

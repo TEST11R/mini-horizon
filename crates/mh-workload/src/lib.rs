@@ -178,24 +178,35 @@ impl Scheduler {
         if self.leased >= self.max_leased {
             return Err(WorkError::Quota);
         }
+        let mut deferred = Vec::new();
         let ranked = loop {
-            let ranked = self.queue.pop().ok_or(WorkError::Unknown)?;
-            let ready = self
+            let Some(ranked) = self.queue.pop() else {
+                break None;
+            };
+            if !self
                 .jobs
                 .get(&ranked.id)
-                .is_some_and(|job| job.state == JobState::Ready);
-            if ready {
-                break ranked;
+                .is_some_and(|job| job.state == JobState::Ready)
+            {
+                continue;
             }
+            if self
+                .last_generation
+                .get(&ranked.id)
+                .is_some_and(|last| generation <= *last)
+            {
+                deferred.push(ranked);
+                continue;
+            }
+            break Some(ranked);
         };
-        if self
-            .last_generation
-            .get(&ranked.id)
-            .is_some_and(|last| generation <= *last)
-        {
-            self.queue.push(ranked);
-            return Err(WorkError::StaleLease);
-        }
+        let no_match = if deferred.is_empty() {
+            WorkError::Unknown
+        } else {
+            WorkError::StaleLease
+        };
+        self.queue.extend(deferred);
+        let ranked = ranked.ok_or(no_match)?;
         let job = self.jobs.get_mut(&ranked.id).ok_or(WorkError::Unknown)?;
         job.state = JobState::Leased;
         job.attempts = job.attempts.saturating_add(1);
@@ -557,6 +568,21 @@ mod tests {
             sched.complete(id, 1, "late", b"no".to_vec(), true),
             Err(WorkError::StaleLease)
         );
+    }
+
+    #[test]
+    fn stale_generation_for_one_job_does_not_block_unrelated_work() {
+        let mut sched = Scheduler::new(1);
+        sched.register_worker(WorkerId::parse("worker-a").unwrap());
+        let retry = sched.submit(9, BTreeSet::new(), 2);
+        let independent = sched.submit(1, BTreeSet::new(), 1);
+        assert_eq!(sched.claim("worker-a", 5, 10, 5).unwrap().job, retry);
+        assert_eq!(sched.claim("worker-a", 5, 16, 5).unwrap().job, independent);
+        assert_eq!(sched.state(retry), Some(JobState::Ready));
+        sched
+            .complete(independent, 5, "done", vec![], true)
+            .unwrap();
+        assert_eq!(sched.claim("worker-a", 6, 17, 5).unwrap().job, retry);
     }
 
     #[test]
