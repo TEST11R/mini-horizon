@@ -43,3 +43,9 @@ anp identity generate --out /PRIVATE/identity --passphrase-stdin < /PROTECTED/id
 The configured peer requires a separate operator-provisioned private TLS directory under that identity with ca.der, cert.der and key.pk8. Provision the two peers independently. The passphrase reader accepts at most 4096 input bytes including an optional trailing LF or CRLF.
 
 For either report fetch command, append `--output /PRIVATE/received.bin` to save a result under a private local directory. The peer checks the destination before dialing, validates the guest report before acknowledging it, and publishes the file after the exchange using a no-replace rename. An existing name, including a symlink, is refused. The network receipt confirms validation only. Check local process success for durable publication.
+
+### Application report delivery
+
+The existing `application-report-serve` and `application-report-fetch` commands use the bounded ANP application session. Both peers consume the exact locally supplied report ID in their private identity directories after authentication and before the exchange. The create-only marker is synchronized before use and retained even after failure or restart. Do not remove spent markers to retry; use a newly authorized ID. This is local durable replay protection, not a rollback-resistant or distributed authorization store.
+
+With `--output`, the application-report receiver validates and publishes the report to its locally selected private destination before acknowledging delivery. If the receipt is lost, the published output and spent marker remain; inspect local state rather than retrying. Standard-output mode acknowledges validation only, not downstream persistence. Existing report-profile commands are unchanged. No remote path selection, guest execution or production grant is added.

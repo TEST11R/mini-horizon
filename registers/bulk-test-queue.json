@@ -5,6 +5,20 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-APPLICATION-REPORT-DURABLE-DELIVERY",
+      "work": "Compile the application report peer and verify durable output publication before acknowledgement and restart denial for a consumed report ID.",
+      "command": [
+        "cargo",
+        "build",
+        "--locked",
+        "-p",
+        "horizon-peer"
+      ],
+      "environment": "Linux x86_64 isolated lab, non-root report operators, independently provisioned identities and mutual TLS",
+      "status": "pending",
+      "development": "Source integrates create-only durable report consumption in the existing identity directory; file-mode publication runs inside the ANP response validator. Production and remote execution gates unchanged."
+    },
+    {
       "id": "MH-CONFIGURED-VISIBLE-GUEST-REPORT",
       "work": "Exchange the completed report between independently provisioned hosts.",
       "command": [

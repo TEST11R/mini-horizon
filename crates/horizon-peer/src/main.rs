@@ -179,6 +179,7 @@ async fn report_command(
             eprintln!("application report endpoint listening {}", server.local_addr()?);
             return tokio::time::timeout(Duration::from_secs(120), async {
                 let mut session = server.accept().await?;
+                report_file::consume(&directory, id)?;
                 session.serve_next(grant).await?;
                 session.wait_for_peer_close().await
             }).await.map_err(|_| TransportError::Timeout)?;
@@ -189,12 +190,19 @@ async fn report_command(
         let client = ApplicationClient::configured(peers, local_or_peer, peer,
             args[5 + offset].clone(), tls, identity, *pin.as_bytes())?;
         let mut session = client.connect().await?;
+        report_file::consume(&directory, id)?;
         let bytes = session.exchange(&route, &[], |payload| {
-            GuestReport::validate_encoded(payload).map_err(|_| TransportError::Policy)
+            GuestReport::validate_encoded(payload).map_err(|_| TransportError::Policy)?;
+            if let Some(file) = destination_file {
+                // A file-mode receipt is emitted only after local durable
+                // publication. Lost receipt leaves the output and spent ID.
+                file.publish(payload)?;
+            }
+            Ok(())
         }).await?;
         session.close();
         client.drain().await;
-        if let Some(file) = destination_file { return file.publish(&bytes); }
+        if save { return Ok(()); }
         let mut output = io::stdout().lock();
         return output.write_all(&bytes).and_then(|_| output.flush()).map_err(|_| TransportError::Io);
     }

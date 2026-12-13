@@ -76,3 +76,28 @@ impl Drop for Output {
         }
     }
 }
+
+
+/// Consume an explicitly provisioned application report ID under the local
+/// identity directory. No peer input chooses the path. A durable marker is
+/// retained even when the subsequent exchange fails or is cancelled.
+pub fn consume(directory: &Path, id: [u8; 16]) -> Result<(), TransportError> {
+    use std::fmt::Write as _;
+    let mut name = String::from("spent-application-report-");
+    for byte in id {
+        write!(&mut name, "{byte:02x}").map_err(|_| TransportError::Io)?;
+    }
+    let directory = files::open_private_dir(directory).map_err(|_| TransportError::Policy)?;
+    let mut marker = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(directory.join(name))
+        .map_err(|_| TransportError::Policy)?;
+    marker.write_all(b"MH-APPLICATION-REPORT-1\n")
+        .and_then(|_| marker.sync_all())
+        .map_err(|_| TransportError::Io)?;
+    File::open(directory)
+        .and_then(|dir| dir.sync_all())
+        .map_err(|_| TransportError::Io)
+}
