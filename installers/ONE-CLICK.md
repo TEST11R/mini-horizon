@@ -11,3 +11,20 @@ For a verified local vendor configuration add `--vendor-config PATH_TO_CONFIG_TO
 Inspect with `NEW_PREFIX/bin/horizon-central`. The peer and MCP binaries retain their existing laboratory restrictions. This is a trusted-local-source installer, not an independently signed downloadable release or a production installer. Canonical ANP, ZERO, persistent destination execution, full dependency-linked installer execution and signed service lifecycle remain open.
 
 The conventional guest launcher is installed as `NEW_PREFIX/bin/horizon-visible-guest`. It requires an independently approved QEMU binary, trusted root-owned kernel/initramfs, a non-root account with KVM access and explicit memory/time limits. It inherits an operator-visible serial console, with no guest networking or host filesystem sharing. It is not a remote execution service or canonical ZERO permit.
+
+## Direct local guest report delivery
+
+The existing installed `horizon-visible-guest --binary-report` emits a versioned binary result. The existing `horizon-peer` now has `report-serve` and `report-fetch` commands; no additional service or crate is installed. This is the opt-in local ANP report profile, not a production or cross-host execution grant.
+
+Use the canonical ANP identity generator for separate pre-provisioned operator accounts/directories. Each private identity directory must contain `identity.public.json`, the sealed key store and a mode-0700 `tls` directory with mode-0600 `ca.der`, `cert.der`, `key.pk8` files. TLS leaf certificates must have the appropriate server/client usages and server name. Provision the mutual CA and peer ANP pin independently. Use a protected noninteractive passphrase input; do not put secrets in command arguments or shell history. Store report files with mode 0600 under an account-owned mode-0700 directory. The report ID is an explicit unique nonzero 32-digit lowercase hex identifier shared out of band for this single report.
+
+```sh
+# Existing local visible guest launcher: output only a locally authorized report.
+umask 077
+horizon-visible-guest --binary-report QEMU KERNEL INITRAMFS 128 60 > /PRIVATE/result.bin
+# Run from separate local operator sessions with independently provisioned peer pins.
+horizon-peer report-serve 127.0.0.1:8449 /PRIVATE/server ANP_CLIENT_PIN guest-a REPORT_ID /PRIVATE/result.bin < /PROTECTED/server-passphrase
+horizon-peer report-fetch 127.0.0.1:8449 /PRIVATE/client ANP_SERVER_PIN guest-a REPORT_ID localhost < /PROTECTED/client-passphrase > /PRIVATE/received.bin
+```
+
+No secret is printed by the peer commands. The server consumes one locally selected report and expires after a bounded interval. The receiving process validates the report before emitting bytes. No remote guest launch, arbitrary file access, public bind, production grant or canonical ZERO qualification is enabled. Full dependency-linked execution still requires verification.

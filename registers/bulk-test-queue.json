@@ -5,6 +5,19 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-PEER-REPORT-COMMANDS",
+      "work": "Compile existing horizon-peer report-serve/fetch using persisted independent canonical identity stores and private DER TLS credentials. Execute actual local operator provisioned guest report through the data stream; verify exact output and wrong pin refusal.",
+      "command": [
+        "cargo",
+        "build",
+        "--locked",
+        "-p",
+        "horizon-peer"
+      ],
+      "status": "pending",
+      "development": "Existing peer executable now includes direct report commands; canonical ANP e5e7480 loader. Native guest library and report codec compiled separately; full linked dependency build pending."
+    },
+    {
       "id": "MH-ANP-DIRECT-GUEST-REPORT",
       "work": "Build the exact canonical local report stream and existing SDK guest report integration. Exercise a completed conventional guest, one-use report delivery and binary output decoding.",
       "requires": "ANP 7bcaa9a; local operator provisioned TLS and ANP identity pins; no remote guest execution or production gate change.",
