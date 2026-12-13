@@ -1,6 +1,6 @@
 //! Boundary to canonical ANP. This crate does not vendor or replace it.
 //!
-//! Inspected and linked revision `d1c76156976bab1ac7f1789a22e9f01eb82e08f7`.
+//! Inspected and linked revision `86e37d3bb79315df252d6f0967a5440380155fb0`.
 //! `anp_core::release_gate::ReleaseGate::ANP_READY` is read from that crate.
 //! It is false. Configured transport and application streams remain closed.
 //! The explicit loopback draft adapter links the real canonical QUIC owner;
@@ -17,7 +17,7 @@ pub use draft::{
 };
 
 pub const ANP_REPOSITORY: &str = "https://github.com/TEST11R/arcum-protocol-build";
-pub const ANP_COMMIT: &str = "d1c76156976bab1ac7f1789a22e9f01eb82e08f7";
+pub const ANP_COMMIT: &str = "86e37d3bb79315df252d6f0967a5440380155fb0";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AnpBinding {

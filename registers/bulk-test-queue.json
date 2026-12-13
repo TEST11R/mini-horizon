@@ -5,6 +5,33 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-ANP-ENDPOINT-SUPERVISION",
+      "work": "Compile and exercise bounded multi-session canonical pinned control listener, explicit stop and reaping; new upstream QUIC operation deadline pin.",
+      "status": "pending",
+      "command": [
+        "cargo",
+        "check",
+        "--locked",
+        "-p",
+        "mh-anp"
+      ],
+      "development": "Source implementation on canonical ANP 86e37d3. No application-stream or independent-review gate changed."
+    },
+    {
+      "id": "MH-VISIBLE-GUEST-SUPERVISOR",
+      "work": "Compile local conventional KVM guest supervisor; execute operator-approved guest with bounded memory/job custody, cancel and collect reports.",
+      "status": "pending",
+      "command": [
+        "cargo",
+        "check",
+        "--locked",
+        "-p",
+        "mh-zero",
+        "--bins"
+      ],
+      "development": "Local CLI report path uses the supervisor. No canonical ZERO isolation or remote execution permit claimed."
+    },
+    {
       "id": "MH-ANP-LOOPBACK-DRAFT-CONTROL",
       "work": "Compile and execute the exact linked canonical QUIC loopback listener and endpoint-owned route client with real local pinned identities. Exercise ping, route denial, cancellation and reconnect. Configured transport and application data remain review-gated.",
       "command": [

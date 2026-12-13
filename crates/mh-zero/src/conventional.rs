@@ -45,6 +45,10 @@ pub struct GuestReport {
 const MAX_OUTPUT: usize = 64 * 1024;
 
 impl Guest {
+    pub(crate) fn memory_mib(&self) -> u16 {
+        self.memory_mib
+    }
+
     pub fn configure(
         qemu: &Path,
         kernel: &Path,

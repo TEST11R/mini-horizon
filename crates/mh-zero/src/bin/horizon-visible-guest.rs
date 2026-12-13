@@ -3,7 +3,7 @@
 #![forbid(unsafe_code)]
 #[cfg(target_os = "linux")]
 fn main() -> std::process::ExitCode {
-    use mh_zero::conventional::{Guest, GuestExit};
+    use mh_zero::{conventional::{Guest, GuestExit}, supervisor::GuestSupervisor};
     use std::{path::Path, process::ExitCode, sync::atomic::AtomicBool, time::Duration};
 
     let mut args: Vec<_> = std::env::args_os().skip(1).collect();
@@ -40,7 +40,11 @@ fn main() -> std::process::ExitCode {
     eprintln!("Starting operator-visible local KVM guest with {memory} MiB and {seconds}s budget");
     let cancel = AtomicBool::new(false);
     let result = if report {
-        guest.run_report(&cancel).map(|report| {
+        GuestSupervisor::new(1, u32::from(memory))
+            .and_then(|mut supervisor| {
+                let id = supervisor.start(std::sync::Arc::new(guest))?;
+                supervisor.wait(id)
+            }).map(|report| {
             // Do not write raw guest escape sequences to the operator's
             // terminal. The bounded byte evidence is escaped.
             println!("console={:?}", String::from_utf8_lossy(&report.console));

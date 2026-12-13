@@ -46,6 +46,16 @@ impl<P: KeyProvider + Send + Sync + 'static> LoopbackDraftListener<P> {
         let channel = ManagedControl::new(self.endpoint.accept().await?);
         serve_bounded(channel).await
     }
+
+    /// Run the local pinned draft endpoint until an explicit local stop.
+    /// All accepted sessions are owned, bounded, and reaped on shutdown.
+    pub async fn serve_until_stopped<F: Future<Output = ()>>(
+        &self,
+        max_sessions: usize,
+        stop: F,
+    ) -> Result<ServeReport, TransportError> {
+        serve_endpoint(&self.endpoint, max_sessions, stop).await
+    }
 }
 
 /// Dial an exact local endpoint using independently supplied TLS and ANP
@@ -146,6 +156,104 @@ impl<P: KeyProvider + Send + Sync + 'static> ConfiguredControlListener<P> {
     pub async fn serve_control_session(&self) -> Result<(), TransportError> {
         serve_bounded(self.accept().await?).await
     }
+
+    /// Same bounded ownership as the loopback listener; construction of this
+    /// configured listener still requires the independent release review.
+    pub async fn serve_until_stopped<F: Future<Output = ()>>(
+        &self,
+        max_sessions: usize,
+        stop: F,
+    ) -> Result<ServeReport, TransportError> {
+        serve_endpoint(&self.endpoint, max_sessions, stop).await
+    }
+}
+
+/// Counters for the local operator; a successful control session is not a
+/// grant to access an application or destination.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct ServeReport {
+    pub accepted: u64,
+    pub completed: u64,
+    pub failed: u64,
+    pub rejected: u64,
+    pub cancelled: u64,
+}
+
+impl ServeReport {
+    fn joined(&mut self, result: Result<Result<(), TransportError>, tokio::task::JoinError>) {
+        match result {
+            Ok(Ok(())) => self.completed = self.completed.saturating_add(1),
+            Err(error) if error.is_cancelled() => {
+                self.cancelled = self.cancelled.saturating_add(1);
+            }
+            _ => self.failed = self.failed.saturating_add(1),
+        }
+    }
+}
+
+async fn serve_endpoint<P: KeyProvider + Send + Sync + 'static, F: Future<Output = ()>>(
+    endpoint: &DraftPinnedEndpoint<P>,
+    max_sessions: usize,
+    stop: F,
+) -> Result<ServeReport, TransportError> {
+    if !(1..=16).contains(&max_sessions) {
+        return Err(TransportError::Configuration);
+    }
+    let mut jobs = tokio::task::JoinSet::new();
+    let mut report = ServeReport::default();
+    tokio::pin!(stop);
+    let outcome = loop {
+        while let Some(result) = jobs.try_join_next() {
+            report.joined(result);
+        }
+        if jobs.len() >= max_sessions {
+            tokio::select! {
+                biased;
+                _ = &mut stop => break Ok(()),
+                result = jobs.join_next() => {
+                    if let Some(result) = result {
+                        report.joined(result);
+                    }
+                }
+            }
+            continue;
+        }
+        // Do not race an in-progress handshake against unrelated session
+        // completion: dropping that accept future would abort a valid peer.
+        let incoming = tokio::select! {
+            biased;
+            _ = &mut stop => break Ok(()),
+            incoming = endpoint.accept() => incoming,
+        };
+        match incoming {
+            Ok(channel) => {
+                report.accepted = report.accepted.saturating_add(1);
+                jobs.spawn(serve_bounded(ManagedControl::new(channel)));
+            }
+            Err(error @ (TransportError::Closed | TransportError::Configuration
+                | TransportError::IdentityBindingPending | TransportError::UnsupportedProfile)) => {
+                break Err(error);
+            }
+            Err(_) => {
+                report.rejected = report.rejected.saturating_add(1);
+                tokio::select! {
+                    biased;
+                    _ = &mut stop => break Ok(()),
+                    _ = tokio::time::sleep(Duration::from_millis(20)) => {}
+                }
+            }
+        }
+    };
+    // An orderly local stop closes every owned channel, including idle
+    // readers and partial exchanges. No session can escape the JoinSet.
+    while let Some(result) = jobs.try_join_next() {
+        report.joined(result);
+    }
+    jobs.abort_all();
+    while let Some(result) = jobs.join_next().await {
+        report.joined(result);
+    }
+    outcome.map(|()| report)
 }
 
 async fn serve_bounded(mut channel: ManagedControl<QuicChannel>) -> Result<(), TransportError> {
