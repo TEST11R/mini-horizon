@@ -5,6 +5,20 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-AMF-DURABLE-WORKFLOW-RUNTIME",
+      "work": "Compile the new canonical durable workflow admission and worker supervisor adapter; run the focused origin, replay and cancellation fixtures, then execute a real SSDB-backed worker cycle with independent Auth, Guard and durable idempotent destination adapter.",
+      "requires": "Pinned AMF 887d727; actual destination execution and ANP/ZERO release boundaries remain separate.",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-amf"
+      ],
+      "status": "pending",
+      "development": "Source composed against exact upstream AMF signatures. Build server srv22075 SSH banner timed out; Rust compilation not performed in this session."
+    },
+    {
       "id": "MH-DESTINATION-RENEWAL",
       "work": "Check inventory-bound placement and renewal under reconnect, revocation and agent replacement.",
       "requires": "Authenticated remote identity and current destination authority",
