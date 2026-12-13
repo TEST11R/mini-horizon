@@ -5,6 +5,15 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-LOCKED-SOURCE-INSTALL",
+      "work": "Actual Rust 1.89 locked offline three-binary synthetic fixture build/stage passed on srv22075. Wrong revision, dirty source and existing prefix rejected. Full Mini Horizon dependency-linked build and signed distribution/service lifecycle not yet verified.",
+      "status": "pending",
+      "command": [
+        "sh",
+        "scripts/verify.sh"
+      ]
+    },
+    {
       "id": "MH-AMF-DURABLE-WORKFLOW-RUNTIME",
       "work": "Compile the new canonical durable workflow admission and worker supervisor adapter; run the focused origin, replay and cancellation fixtures, then execute a real SSDB-backed worker cycle with independent Auth, Guard and durable idempotent destination adapter.",
       "requires": "Pinned AMF 887d727; actual destination execution and ANP/ZERO release boundaries remain separate.",
