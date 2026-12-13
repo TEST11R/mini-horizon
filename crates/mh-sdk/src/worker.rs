@@ -2,6 +2,7 @@
 //! trusted receive time and current authorization. No execution permit is issued.
 use crate::Runtime;
 use mh_contracts::IdentityKind;
+use mh_session::HeartbeatClock;
 use mh_workload::{JobId, Lease, WorkError, WorkerId, WorkerReport};
 use std::collections::BTreeSet;
 
@@ -10,6 +11,8 @@ pub struct WorkerSession<'a> {
     pub tenant: &'a str,
     pub agent: &'a str,
     pub credential: u64,
+    /// Control epoch captured when the transport authenticated the agent.
+    pub control_generation: u64,
     pub generation: u64,
     pub now: u64,
     pub authorized_until: u64,
@@ -32,15 +35,126 @@ impl Placement {
     }
 }
 
+/// One entry per enrolled agent. Retain the last generation after disconnect
+/// so a delayed transport callback cannot resurrect the old connection.
+pub(super) struct WorkerLink {
+    control: u64,
+    tenant: String,
+    credential: u64,
+    generation: u64,
+    deadline: u64,
+    heartbeat: HeartbeatClock,
+    connected: bool,
+}
+
+impl WorkerLink {
+    fn matches(&self, s: WorkerSession<'_>, control: u64) -> bool {
+        self.connected
+            && self.control == s.control_generation
+            && self.control == control
+            && self.tenant == s.tenant
+            && self.credential == s.credential
+            && self.generation == s.generation
+    }
+}
+
 impl Runtime {
-    fn check_worker(&self, s: WorkerSession<'_>, capability: &str) -> Result<(), WorkError> {
-        if s.now == 0
-            || s.now >= s.authorized_until
+    /// Called after the embedding verifies the peer and its grant. A new
+    /// connection is itself a liveness observation. Old lease generations
+    /// are never transferred implicitly.
+    pub fn connect_worker(&mut self, s: WorkerSession<'_>) -> Result<(), WorkError> {
+        let control = self.sessions.current();
+        if control == 0
+            || s.control_generation != control
             || s.generation == 0
-            || self.sessions.current() != s.generation
             || s.credential == 0
-            || capability.is_empty()
+            || s.now == 0
+            || s.now >= s.authorized_until
+            || s.availability_window == 0
         {
+            return Err(WorkError::DestinationDenied);
+        }
+        if self
+            .worker_links
+            .get(s.agent)
+            .is_some_and(|old| old.generation >= s.generation)
+        {
+            return Err(WorkError::StaleLease);
+        }
+        // A fresh verified connection may arrive after a long outage.
+        // Check revocation, credential, budget and time before recording it.
+        let agent = self
+            .agents
+            .present(s.agent, s.credential, s.now, s.authorized_until, u64::MAX)
+            .map_err(|_| WorkError::DestinationDenied)?;
+        if agent.tenant.as_str() != s.tenant || agent.kind != IdentityKind::Agent {
+            return Err(WorkError::DestinationDenied);
+        }
+        self.agents
+            .record_heartbeat(s.tenant, s.agent, s.credential, s.now)
+            .map_err(|_| WorkError::DestinationDenied)?;
+        let mut heartbeat = HeartbeatClock::new(s.availability_window);
+        heartbeat.beat(s.now);
+        self.worker_links.insert(
+            s.agent.to_owned(),
+            WorkerLink {
+                control,
+                tenant: s.tenant.into(),
+                credential: s.credential,
+                generation: s.generation,
+                deadline: s.authorized_until,
+                heartbeat,
+                connected: true,
+            },
+        );
+        Ok(())
+    }
+
+    fn live_worker(&self, s: WorkerSession<'_>) -> Result<(), WorkError> {
+        let link = self
+            .worker_links
+            .get(s.agent)
+            .ok_or(WorkError::DestinationDenied)?;
+        if !link.matches(s, self.sessions.current())
+            || s.now >= s.authorized_until
+            || s.authorized_until > link.deadline
+            || link.heartbeat.check(s.now).is_err()
+        {
+            return Err(WorkError::DestinationDenied);
+        }
+        Ok(())
+    }
+
+    /// A missed heartbeat window requires a fresh authenticated generation.
+    pub fn worker_heartbeat(&mut self, s: WorkerSession<'_>) -> Result<(), WorkError> {
+        self.live_worker(s)?;
+        self.agents
+            .record_heartbeat(s.tenant, s.agent, s.credential, s.now)
+            .map_err(|_| WorkError::DestinationDenied)?;
+        let link = self
+            .worker_links
+            .get_mut(s.agent)
+            .ok_or(WorkError::DestinationDenied)?;
+        link.deadline = link.deadline.min(s.authorized_until);
+        link.heartbeat.beat(s.now);
+        Ok(())
+    }
+
+    pub fn disconnect_worker(&mut self, s: WorkerSession<'_>) -> Result<(), WorkError> {
+        let link = self
+            .worker_links
+            .get_mut(s.agent)
+            .ok_or(WorkError::DestinationDenied)?;
+        if !link.matches(s, self.sessions.current()) {
+            return Err(WorkError::StaleLease);
+        }
+        link.connected = false;
+        Ok(())
+    }
+
+    fn check_worker(&self, s: WorkerSession<'_>, capability: &str) -> Result<(), WorkError> {
+        self.live_worker(s)?;
+        if capability.is_empty() {
             return Err(WorkError::DestinationDenied);
         }
         let agent = self
@@ -186,18 +300,114 @@ mod tests {
                 last_seen_unix: 10,
             })
             .unwrap();
-        (
-            r,
-            WorkerSession {
-                tenant: "ship",
-                agent: "east",
-                credential: 1,
-                generation: 3,
-                now: 10,
-                authorized_until: 20,
-                availability_window: 2,
-            },
-        )
+        let s = WorkerSession {
+            tenant: "ship",
+            agent: "east",
+            credential: 1,
+            control_generation: 3,
+            generation: 3,
+            now: 10,
+            authorized_until: 20,
+            availability_window: 2,
+        };
+        r.connect_worker(s).unwrap();
+        (r, s)
+    }
+    #[test]
+    fn reconnect_is_per_agent_and_control_rollover_fences_both() {
+        let (mut r, east) = fixture();
+        r.agents
+            .register(Agent {
+                id: AgentId::parse("west").unwrap(),
+                kind: IdentityKind::Agent,
+                tenant: BoundedName::parse("ship").unwrap(),
+                capabilities: BTreeSet::from(["read".into()]),
+                credential_version: 1,
+                revoked: false,
+                budget_remaining: 1,
+                last_seen_unix: 10,
+            })
+            .unwrap();
+        let west = WorkerSession {
+            agent: "west",
+            generation: 1,
+            ..east
+        };
+        r.connect_worker(west).unwrap();
+        let job = r
+            .place_worker_job(west, "read", 0, BTreeSet::new(), 1)
+            .unwrap();
+        r.claim_worker_job(&job, west, 4).unwrap();
+        let next = WorkerSession {
+            generation: 4,
+            ..east
+        };
+        r.connect_worker(next).unwrap();
+        assert!(r.disconnect_worker(east).is_err());
+        assert!(r.worker_heartbeat(east).is_err());
+        r.worker_heartbeat(next).unwrap();
+        r.renew_worker_job(&job, west, 5).unwrap();
+        r.sessions.admit(4).unwrap();
+        assert!(r.worker_heartbeat(next).is_err());
+        let delayed = WorkerSession {
+            generation: 5,
+            ..next
+        };
+        assert!(r.connect_worker(delayed).is_err());
+        r.connect_worker(WorkerSession {
+            control_generation: 4,
+            ..delayed
+        })
+        .unwrap();
+        assert!(r.disconnect_worker(delayed).is_err());
+        assert!(r.renew_worker_job(&job, west, 6).is_err());
+    }
+
+    #[test]
+    fn stale_transport_cannot_extend_liveness_or_reopen_after_disconnect() {
+        let (mut r, s) = fixture();
+        let late = WorkerSession {
+            now: 13,
+            availability_window: 100,
+            ..s
+        };
+        assert!(r.worker_heartbeat(late).is_err());
+        assert!(r
+            .place_worker_job(late, "read", 0, BTreeSet::new(), 1)
+            .is_err());
+        assert!(r
+            .connect_worker(WorkerSession {
+                tenant: "other",
+                generation: 4,
+                ..late
+            })
+            .is_err());
+        let fresh = WorkerSession {
+            generation: 4,
+            ..late
+        };
+        r.connect_worker(fresh).unwrap();
+        r.worker_heartbeat(WorkerSession {
+            authorized_until: 16,
+            ..fresh
+        })
+        .unwrap();
+        assert!(r.worker_heartbeat(fresh).is_err());
+        r.disconnect_worker(fresh).unwrap();
+        assert!(r.connect_worker(fresh).is_err());
+        assert!(r
+            .worker_heartbeat(WorkerSession {
+                authorized_until: 16,
+                ..fresh
+            })
+            .is_err());
+        r.agents.revoke("east").unwrap();
+        assert!(r
+            .connect_worker(WorkerSession {
+                generation: 5,
+                ..fresh
+            })
+            .is_err());
     }
     #[test]
     fn placement_checks_scope_and_heartbeat() {
@@ -221,19 +431,23 @@ mod tests {
             .place_worker_job(s, "read", 0, BTreeSet::new(), 1)
             .unwrap();
         assert_eq!(r.claim_worker_job(&p, s, 5).unwrap().job, p.job());
+        s.now = 12;
+        r.worker_heartbeat(s).unwrap();
         s.now = 14;
+        s.authorized_until = 30;
         assert_eq!(
             r.renew_worker_job(&p, s, 6),
             Err(WorkError::DestinationDenied)
         );
-        r.agents.record_heartbeat("ship", "east", 1, 14).unwrap();
-        s.authorized_until = 30;
+        s.authorized_until = 20;
+        r.worker_heartbeat(s).unwrap();
         assert_eq!(
             r.renew_worker_job(&p, s, 7),
             Err(WorkError::DestinationDenied)
         );
         assert_eq!(r.renew_worker_job(&p, s, 6).unwrap().until_unix, 20);
-        r.sessions.admit(4).unwrap();
+        r.connect_worker(WorkerSession { generation: 4, ..s })
+            .unwrap();
         assert!(r.renew_worker_job(&p, s, 6).is_err());
         assert_eq!(
             r.renew_worker_job(&p, WorkerSession { generation: 4, ..s }, 6),
@@ -290,7 +504,8 @@ mod tests {
             Err(WorkError::DestinationDenied)
         );
         r.fail_worker_job(&p, s).unwrap();
-        r.sessions.admit(4).unwrap();
+        r.connect_worker(WorkerSession { generation: 4, ..s })
+            .unwrap();
         s.generation = 4;
         r.claim_worker_job(&p, s, 5).unwrap();
         assert_eq!(
