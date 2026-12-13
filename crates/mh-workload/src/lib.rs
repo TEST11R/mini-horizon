@@ -121,6 +121,7 @@ pub struct Scheduler {
     jobs: BTreeMap<JobId, Job>,
     queue: BinaryHeap<Ranked>,
     leases: BTreeMap<JobId, ActiveLease>,
+    destinations: BTreeMap<JobId, WorkerId>,
     last_generation: BTreeMap<JobId, u64>,
     results: BTreeMap<String, StoredResult>,
     workers: BTreeMap<String, WorkerId>,
@@ -136,6 +137,7 @@ impl Scheduler {
             jobs: BTreeMap::new(),
             queue: BinaryHeap::new(),
             leases: BTreeMap::new(),
+            destinations: BTreeMap::new(),
             last_generation: BTreeMap::new(),
             results: BTreeMap::new(),
             workers: BTreeMap::new(),
@@ -185,6 +187,54 @@ impl Scheduler {
         id
     }
 
+    /// Pin placement across dependency unblocking, expiry and retries.
+    /// The embedding selects the destination from authorized inventory.
+    pub fn submit_to(
+        &mut self,
+        destination: &str,
+        priority: u8,
+        deps: BTreeSet<JobId>,
+        max_attempts: u32,
+    ) -> Result<JobId, WorkError> {
+        let worker = self
+            .workers
+            .get(destination)
+            .ok_or(WorkError::Unknown)?
+            .clone();
+        let job = self.submit(priority, deps, max_attempts);
+        self.destinations.insert(job, worker);
+        Ok(job)
+    }
+
+    /// Extend only a live lease. Both duration and current authority deadline
+    /// come from the scheduler's trusted admission policy, never the worker.
+    pub fn renew(
+        &mut self,
+        report: WorkerReport<'_>,
+        duration: u64,
+        authorized_until: u64,
+    ) -> Result<Lease, WorkError> {
+        self.check_report(report)?;
+        let until = report
+            .now_unix
+            .checked_add(duration)
+            .filter(|_| duration != 0)
+            .ok_or(WorkError::InvalidLease)?;
+        let active = self
+            .leases
+            .get_mut(&report.job)
+            .ok_or(WorkError::StaleLease)?;
+        if until > authorized_until {
+            return Err(WorkError::DestinationDenied);
+        }
+        if until < active.lease.until_unix {
+            return Err(WorkError::InvalidLease);
+        }
+        active.issued_at_unix = report.now_unix;
+        active.lease.until_unix = until;
+        Ok(active.lease)
+    }
+
     pub fn claim(
         &mut self,
         worker: &str,
@@ -204,6 +254,7 @@ impl Scheduler {
             return Err(WorkError::Quota);
         }
         let mut deferred = Vec::new();
+        let mut stale = false;
         let ranked = loop {
             let Some(ranked) = self.queue.pop() else {
                 break None;
@@ -216,16 +267,25 @@ impl Scheduler {
                 continue;
             }
             if self
+                .destinations
+                .get(&ranked.id)
+                .is_some_and(|target| target.as_str() != worker)
+            {
+                deferred.push(ranked);
+                continue;
+            }
+            if self
                 .last_generation
                 .get(&ranked.id)
                 .is_some_and(|last| generation <= *last)
             {
+                stale = true;
                 deferred.push(ranked);
                 continue;
             }
             break Some(ranked);
         };
-        let no_match = if deferred.is_empty() {
+        let no_match = if !stale {
             WorkError::Unknown
         } else {
             WorkError::StaleLease
@@ -504,6 +564,74 @@ mod tests {
             generation,
             now_unix,
         }
+    }
+
+    #[test]
+    fn destination_survives_unblock_expiry_and_retry() {
+        let mut s = Scheduler::new(2);
+        s.register_worker(WorkerId::parse("worker-a").unwrap());
+        s.register_worker(WorkerId::parse("worker-b").unwrap());
+        assert_eq!(
+            s.submit_to("missing", 1, BTreeSet::new(), 1),
+            Err(WorkError::Unknown)
+        );
+        let parent = s.submit(1, BTreeSet::new(), 1);
+        let pinned = s
+            .submit_to("worker-a", 99, BTreeSet::from([parent]), 2)
+            .unwrap();
+        s.claim("worker-a", 1, 10, 5).unwrap();
+        s.complete(report(parent, 1, 11), "parent", vec![], true)
+            .unwrap();
+        let other = s.submit(1, BTreeSet::new(), 1);
+        assert_eq!(s.claim("worker-b", 1, 12, 5).unwrap().job, other);
+        assert_eq!(s.claim("worker-a", 2, 12, 5).unwrap().job, pinned);
+        assert_eq!(s.claim("worker-b", 3, 17, 5), Err(WorkError::Unknown));
+        assert_eq!(s.claim("worker-a", 2, 17, 5), Err(WorkError::StaleLease));
+        assert_eq!(s.claim("worker-a", 3, 17, 5).unwrap().job, pinned);
+        s.complete(report(pinned, 3, 18), "done", vec![], true)
+            .unwrap();
+    }
+
+    #[test]
+    fn heartbeat_cannot_revive_or_steal_a_lease() {
+        let mut s = Scheduler::new(1);
+        s.register_worker(WorkerId::parse("worker-a").unwrap());
+        let id = s.submit(1, BTreeSet::new(), 2);
+        s.claim("worker-a", 1, 10, 5).unwrap();
+        let r = report(id, 1, 14);
+        assert_eq!(
+            s.renew(
+                WorkerReport {
+                    worker: "worker-b",
+                    ..r
+                },
+                6,
+                20
+            ),
+            Err(WorkError::WorkerMismatch)
+        );
+        assert_eq!(s.renew(r, 7, 20), Err(WorkError::DestinationDenied));
+        assert_eq!(s.renew(r, u64::MAX, 20), Err(WorkError::InvalidLease));
+        assert_eq!(s.renew(r, 6, 20).unwrap().until_unix, 20);
+        assert_eq!(
+            s.renew(report(id, 1, 13), 8, 21),
+            Err(WorkError::StaleLease)
+        );
+        assert_eq!(s.claim("worker-a", 2, 15, 5), Err(WorkError::Quota));
+        assert_eq!(
+            s.renew(report(id, 1, 20), 5, 25),
+            Err(WorkError::StaleLease)
+        );
+        s.claim("worker-a", 2, 20, 5).unwrap();
+        assert_eq!(
+            s.renew(report(id, 1, 21), 5, 26),
+            Err(WorkError::StaleLease)
+        );
+        s.cancel(id).unwrap();
+        assert_eq!(
+            s.renew(report(id, 2, 21), 5, 26),
+            Err(WorkError::StaleLease)
+        );
     }
 
     #[test]

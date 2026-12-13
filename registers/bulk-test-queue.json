@@ -5,6 +5,17 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-DESTINATION-RENEWAL",
+      "work": "Check inventory-bound placement and renewal under reconnect, revocation and agent replacement.",
+      "requires": "Authenticated remote identity and current destination authority",
+      "command": [
+        "sh",
+        "scripts/verify.sh"
+      ],
+      "development": "Rust 1.89 locked mh-workload passed 14 local tests including targeted retry and renewal. Cross-host execution pending.",
+      "status": "pending"
+    },
+    {
       "id": "MH-WORKER-LEASE-CUSTODY",
       "work": "Run consolidated workspace checks and authenticated remote worker integration with verified identity and trusted receive time; exercise expiry, mismatched owner, generation, and result replay.",
       "requires": "Native transport and destination authorization remain separate prerequisites.",
