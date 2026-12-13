@@ -1,0 +1,5 @@
+# Conventional VM lifecycle adapter
+
+`mh_zero::conventional::Guest` is an operator-visible, local QEMU/KVM launch API for root-provisioned, independently authenticated kernel and initramfs artifacts. It rejects root execution, noncanonical or writable paths, memory outside 64–512 MiB and wall budgets over 120 seconds. One vCPU; no disk, network, host filesystem share, monitor, or inherited input. Normal stdout/stderr remain visible to host operators. The caller may cancel, and the owning supervisor kills and reaps the process on timeout or cancellation. It does not implement canonical ZERO's root-adversary model, change kernel policy, hide processes, assert guest attestation or confer a remote execution grant. It is not a protection against host root or a replacement for an approved virtualization security review.
+
+Native Rust 1.89 direct compile with warnings denied and 6 tests passed on srv22075 (3 existing gate/preflight checks and 3 new process lifecycle/configuration tests). QEMU is not installed; no guest through this adapter was run. The existing real bare KVM guest probe is separate. No service activation or deployment.

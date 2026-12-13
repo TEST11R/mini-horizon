@@ -5,6 +5,33 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-CONVENTIONAL-VM-PROCESS",
+      "work": "Install an approved conventional QEMU/KVM package and independently verified guest kernel/initramfs; exercise Guest::run under a dedicated non-root account with KVM access, check serial console, timeout and cancellation. Integrate destination authorization separately. No canonical ZERO permit is granted.",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-zero"
+      ],
+      "development": "Rust 1.89 exact standalone mh-zero compile -D warnings and 6 native tests passed; real child exit/timeout/cancellation reaped, resource and path bounds refused. QEMU is absent and no QEMU guest run performed. Earlier fixed KVM guest probe remains separate. Operator-visible, no network or host filesystem sharing.",
+      "status": "pending"
+    },
+    {
+      "id": "MH-ANP-PROVIDER-CAPACITY",
+      "work": "Compile and test Mini Horizon against canonical signing-capacity fix, run real pinned QUIC endpoint and cancellation regressions.",
+      "requires": "ANP 3663bd2364492dbd920ee28cfeb6071e9091bfec; no release or application authorization gate changed.",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-anp"
+      ],
+      "development": "Canonical ANP real Tokio focused helper tests 2 passed. Exact 48 library files and lock verified for canonical cargo check; offline full dependency build exited 124 during aws-lc-sys compilation. Source pin only; full dependency-linked Mini Horizon not verified.",
+      "status": "pending"
+    },
+    {
       "id": "MH-CANONICAL-ANP-MANAGED-DEADLINES",
       "work": "Run full dependency-linked mh-anp and real pinned QUIC listener/dialer, timeout and reconnect regression. Independently review the application stream profile and identity construction.",
       "requires": "Canonical ANP 6b53bd4904a31867071fe64e68ff12cb289287cc; readiness and destination authorization remain closed.",

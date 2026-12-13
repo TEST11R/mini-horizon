@@ -5,6 +5,10 @@
 //! `TEST11R/arcum-zero` at `8a64fd0e32a9c4b662737024da987b9be4aecc66` is the
 //! inspected source. Its own commit states the change is not a PASS.
 
+/// Conventional, operator-visible KVM guest lifecycle. Not canonical ZERO qualification.
+#[cfg(target_os = "linux")]
+pub mod conventional;
+
 pub const ZERO_REPOSITORY: &str = "https://github.com/TEST11R/arcum-zero";
 pub const ZERO_COMMIT: &str = "8a64fd0e32a9c4b662737024da987b9be4aecc66";
 
