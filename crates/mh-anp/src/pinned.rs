@@ -15,6 +15,96 @@ use std::{future::Future, net::SocketAddr, sync::Arc, time::Duration};
 
 pub use anp_transport_quic::{DraftIdentity, TlsCredentials};
 
+/// Explicit loopback-only draft transport for a local operator. It performs
+/// the canonical pinned identity proof over real hybrid QUIC. It does not
+/// enable the reviewed configured transport, application streams or effects.
+pub fn bind_loopback_draft<P: KeyProvider + Send + Sync + 'static>(
+    bind: SocketAddr,
+    tls: TlsCredentials,
+    identity: Arc<DraftIdentity<P>>,
+    peer_pin: [u8; 48],
+) -> Result<LoopbackDraftListener<P>, TransportError> {
+    if !bind.ip().is_loopback() {
+        return Err(TransportError::Policy);
+    }
+    DraftPinnedEndpoint::loopback_server(bind, tls, identity, peer_pin)
+        .map(|endpoint| LoopbackDraftListener { endpoint })
+}
+
+/// Separate type prevents promoting an unreviewed local channel into a
+/// configured production listener.
+pub struct LoopbackDraftListener<P> {
+    endpoint: DraftPinnedEndpoint<P>,
+}
+
+impl<P: KeyProvider + Send + Sync + 'static> LoopbackDraftListener<P> {
+    pub fn local_addr(&self) -> Result<SocketAddr, TransportError> {
+        self.endpoint.local_addr()
+    }
+
+    pub async fn serve_session(&self) -> Result<(), TransportError> {
+        let channel = ManagedControl::new(self.endpoint.accept().await?);
+        serve_bounded(channel).await
+    }
+}
+
+/// Dial an exact local endpoint using independently supplied TLS and ANP
+/// pins. No configured/non-loopback address is accepted on this draft path.
+pub fn loopback_draft_dialer<P: KeyProvider + Send + Sync + 'static>(
+    bind: SocketAddr,
+    peer: SocketAddr,
+    server_name: &str,
+    tls: TlsCredentials,
+    identity: Arc<DraftIdentity<P>>,
+    peer_pin: [u8; 48],
+) -> Result<LoopbackDraftDialer<P>, TransportError> {
+    if !bind.ip().is_loopback() || !peer.ip().is_loopback() || peer.port() == 0 {
+        return Err(TransportError::Policy);
+    }
+    let endpoint = DraftPinnedEndpoint::loopback_client(bind, tls, identity, peer_pin)?;
+    Ok(LoopbackDraftDialer { endpoint, peer, server_name: server_name.to_owned() })
+}
+
+/// Own the local endpoint for its entire lifetime. The borrowed route
+/// session cannot outlive the endpoint.
+pub struct LoopbackDraftDialer<P> {
+    endpoint: DraftPinnedEndpoint<P>,
+    peer: SocketAddr,
+    server_name: String,
+}
+
+pub struct LoopbackDraftSession<'a, P> {
+    _owner: &'a LoopbackDraftDialer<P>,
+    routes: RouteClient<QuicChannel>,
+}
+
+impl<P: KeyProvider + Send + Sync + 'static> LoopbackDraftDialer<P> {
+    pub async fn connect(&self) -> Result<LoopbackDraftSession<'_, P>, TransportError> {
+        let control = self.endpoint.connect(self.peer, &self.server_name).await?;
+        Ok(LoopbackDraftSession {
+            _owner: self,
+            routes: RouteClient::new(ManagedControl::new(control))?,
+        })
+    }
+}
+
+impl<P> LoopbackDraftSession<'_, P> {
+    pub async fn ping(&mut self, token: [u8; 8]) -> Result<(), TransportError> {
+        self.routes.ping(token).await
+    }
+
+    pub async fn decide(
+        &mut self,
+        route: &anp_core::framing::OpenRoute<'_>,
+    ) -> Result<crate::exchange::PeerDecision, TransportError> {
+        self.routes.decide(route).await
+    }
+
+    pub fn close(&mut self) {
+        self.routes.close();
+    }
+}
+
 /// Bind using operator-supplied local peers and an independently provisioned
 /// peer identity pin. Production review is required before socket creation.
 pub fn bind_control<P: KeyProvider + Send + Sync + 'static>(
@@ -50,20 +140,22 @@ impl<P: KeyProvider + Send + Sync + 'static> ConfiguredControlListener<P> {
     /// verification. Open is denied until the separate data-plane profile is
     /// qualified. Idle, cancelled or malformed sessions close on drop.
     pub async fn serve_control_session(&self) -> Result<(), TransportError> {
-        let mut channel = self.accept().await?;
-        // Limit lifetime independently of per-frame activity.
-        let result = tokio::time::timeout(Duration::from_secs(300), async {
-            for _ in 0..4096 {
-                if !respond_once(&mut channel).await? {
-                    return Ok(());
-                }
-            }
-            Err(TransportError::Policy)
-        })
-        .await;
-        channel.close();
-        result.map_err(|_| TransportError::Timeout)?
+        serve_bounded(self.accept().await?).await
     }
+}
+
+async fn serve_bounded(mut channel: ManagedControl<QuicChannel>) -> Result<(), TransportError> {
+    let result = tokio::time::timeout(Duration::from_secs(300), async {
+        for _ in 0..4096 {
+            if !respond_once(&mut channel).await? {
+                return Ok(());
+            }
+        }
+        Err(TransportError::Policy)
+    })
+    .await;
+    channel.close();
+    result.map_err(|_| TransportError::Timeout)?
 }
 
 /// Reuse the same bound endpoint and peer pin across control reconnects.

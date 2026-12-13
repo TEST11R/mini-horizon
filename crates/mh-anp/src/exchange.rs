@@ -49,6 +49,45 @@ impl<C: ControlChannel> RouteClient<C> {
         result
     }
 
+    /// Round-trip an exact Ping/Pong on this channel. No application grant
+    /// or liveness inference from a different connection is accepted.
+    pub async fn ping(&mut self, token: [u8; 8]) -> Result<(), TransportError> {
+        if self.channel.pending_count() != 0 || self.channel.is_closed() {
+            self.close();
+            return Err(TransportError::Policy);
+        }
+        let mut exchange = Exchange {
+            channel: &mut self.channel,
+            complete: false,
+        };
+        let end = Instant::now() + Duration::from_secs(5);
+        let ping = Frame::new(FrameType::Ping, 0, &token)?;
+        if exchange.channel.send(&ping).await? != Event::Ping {
+            return Err(TransportError::UnexpectedFrame);
+        }
+        loop {
+            let (frame, event, _) = exchange
+                .channel
+                .receive_within(end.saturating_duration_since(Instant::now()))
+                .await?;
+            match event {
+                Event::Pong if frame.payload() == token.as_slice() => {
+                    if Instant::now() >= end {
+                        return Err(TransportError::Timeout);
+                    }
+                    exchange.complete = true;
+                    return Ok(());
+                }
+                Event::Ping => {
+                    let pong = Frame::new(FrameType::Pong, 0, frame.payload())?;
+                    exchange.channel.send(&pong).await?;
+                }
+                Event::Closed => return Err(TransportError::Closed),
+                _ => return Err(TransportError::UnexpectedFrame),
+            }
+        }
+    }
+
     async fn decide_inner(
         &mut self,
         route: &OpenRoute<'_>,

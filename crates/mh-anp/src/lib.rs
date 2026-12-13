@@ -2,9 +2,9 @@
 //!
 //! Inspected and linked revision `d1c76156976bab1ac7f1789a22e9f01eb82e08f7`.
 //! `anp_core::release_gate::ReleaseGate::ANP_READY` is read from that crate.
-//! It is false. Mini Horizon therefore does not open an ANP transport.
-//! Draft control frames are exchanged in process through `anp-core`.
-//! `crates/anp-transport-quic` is linked through the review-gated control adapter.
+//! It is false. Configured transport and application streams remain closed.
+//! The explicit loopback draft adapter links the real canonical QUIC owner;
+//! its authenticated control exchange is not a reviewed production session.
 
 mod draft;
 pub mod pinned;

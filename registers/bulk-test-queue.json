@@ -5,6 +5,30 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-ANP-LOOPBACK-DRAFT-CONTROL",
+      "work": "Compile and execute the exact linked canonical QUIC loopback listener and endpoint-owned route client with real local pinned identities. Exercise ping, route denial, cancellation and reconnect. Configured transport and application data remain review-gated.",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-anp"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "MH-VISIBLE-GUEST-REPORT",
+      "work": "Compile and exercise bounded console and diagnostic capture for locally provisioned conventional KVM guest. No canonical ZERO qualification or remote authority claimed.",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-zero"
+      ],
+      "status": "pending"
+    },
+    {
       "id": "MH-ANP-ROUTE-ENDPOINT-INSTALLER",
       "work": "Compile route driver in reviewed listener and dialer; verify bounded canonical control session and package new conventional guest binary through locked source installer. No release gate changed.",
       "development": "Exact canonical control source subset and managed exchange compiled with cached Tokio. Full QUIC dependencies not linked.",

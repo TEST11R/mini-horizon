@@ -4,6 +4,7 @@
 //! concealment, kernel policy modification, or production execution grant.
 use std::{
     fs, io,
+    io::Read,
     os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt},
     path::{Path, PathBuf},
     process::{Child, Command, ExitStatus, Stdio},
@@ -29,6 +30,19 @@ pub enum GuestExit {
     TimedOut,
     Cancelled,
 }
+
+/// Bounded console evidence from a locally authorized conventional guest.
+/// The exit code is QEMU process status, not an attested guest result.
+#[derive(Debug)]
+pub struct GuestReport {
+    pub exit: GuestExit,
+    pub console: Vec<u8>,
+    pub diagnostics: Vec<u8>,
+    pub console_truncated: bool,
+    pub diagnostics_truncated: bool,
+}
+
+const MAX_OUTPUT: usize = 64 * 1024;
 
 impl Guest {
     pub fn configure(
@@ -57,6 +71,34 @@ impl Guest {
     /// Inherit the console for normal host supervision and audit. The caller
     /// retains the cancellation handle; this never changes a ZERO permit.
     pub fn run(&self, cancel: &AtomicBool) -> io::Result<GuestExit> {
+        let mut command = self.command()?;
+        if cancel.load(Ordering::Acquire) {
+            return Ok(GuestExit::Cancelled);
+        }
+        command.stdout(Stdio::inherit()).stderr(Stdio::inherit());
+        supervise(command.spawn()?, self.budget, cancel)
+    }
+
+    /// Execute only the locally provisioned fixed guest. Capture bounded
+    /// output while draining both pipes concurrently to prevent a full pipe
+    /// from suspending the guest. No network or remote input is accepted.
+    pub fn run_report(&self, cancel: &AtomicBool) -> io::Result<GuestReport> {
+        let mut command = self.command()?;
+        if cancel.load(Ordering::Acquire) {
+            return Ok(GuestReport {
+                exit: GuestExit::Cancelled,
+                console: Vec::new(),
+                diagnostics: Vec::new(),
+                console_truncated: false,
+                diagnostics_truncated: false,
+            });
+        }
+        command.stdout(Stdio::piped()).stderr(Stdio::piped());
+        let child = command.spawn()?;
+        capture(child, self.budget, cancel)
+    }
+
+    fn command(&self) -> io::Result<Command> {
         if effective_uid()? == 0 {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
@@ -73,9 +115,6 @@ impl Guest {
         trusted_file(&self.qemu, true)?;
         trusted_file(&self.kernel, false)?;
         trusted_file(&self.initramfs, false)?;
-        if cancel.load(Ordering::Acquire) {
-            return Ok(GuestExit::Cancelled);
-        }
         let mut command = Command::new(&self.qemu);
         command
             .env_clear()
@@ -108,11 +147,51 @@ impl Guest {
             .arg("-initrd")
             .arg(&self.initramfs)
             .args(["-append", "console=ttyS0 panic=1 rdinit=/init"])
-            .stdin(Stdio::null())
-            .stdout(Stdio::inherit())
-            .stderr(Stdio::inherit());
-        supervise(command.spawn()?, self.budget, cancel)
+            .stdin(Stdio::null());
+        Ok(command)
     }
+}
+
+fn drain(mut input: impl Read) -> io::Result<(Vec<u8>, bool)> {
+    let mut bytes = Vec::new();
+    let mut truncated = false;
+    let mut buffer = [0_u8; 4096];
+    loop {
+        let n = match input.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        };
+        let keep = n.min(MAX_OUTPUT.saturating_sub(bytes.len()));
+        bytes.extend_from_slice(&buffer[..keep]);
+        truncated |= keep < n;
+    }
+    Ok((bytes, truncated))
+}
+
+fn capture(child: Child, budget: Duration, cancel: &AtomicBool) -> io::Result<GuestReport> {
+    let mut owner = OwnedChild { child, reaped: false };
+    let stdout = owner.child.stdout.take().ok_or_else(|| invalid("console pipe missing"))?;
+    let stderr = owner.child.stderr.take().ok_or_else(|| invalid("diagnostic pipe missing"))?;
+    let console = thread::Builder::new().name("guest-console".into()).spawn(move || drain(stdout))?;
+    let diagnostics = match thread::Builder::new().name("guest-diagnostics".into()).spawn(move || drain(stderr)) {
+        Ok(reader) => reader,
+        Err(error) => {
+            owner.terminate()?;
+            let _ = console.join();
+            return Err(error);
+        }
+    };
+    let exit = supervise_owned(&mut owner, budget, cancel);
+    // On a supervisor error explicitly stop and reap before joining the
+    // readers; the fixed QEMU process owns these pipes.
+    if exit.is_err() {
+        owner.terminate()?;
+    }
+    let (console, console_truncated) = console.join().map_err(|_| invalid("console reader failed"))??;
+    let (diagnostics, diagnostics_truncated) = diagnostics.join().map_err(|_| invalid("diagnostics reader failed"))??;
+    Ok(GuestReport { exit: exit?, console, diagnostics, console_truncated, diagnostics_truncated })
 }
 
 fn invalid(message: &str) -> io::Error {
@@ -193,6 +272,10 @@ fn supervise(child: Child, budget: Duration, cancel: &AtomicBool) -> io::Result<
         child,
         reaped: false,
     };
+    supervise_owned(&mut owner, budget, cancel)
+}
+
+fn supervise_owned(owner: &mut OwnedChild, budget: Duration, cancel: &AtomicBool) -> io::Result<GuestExit> {
     let end = Instant::now()
         .checked_add(budget)
         .ok_or_else(|| invalid("guest deadline"))?;
@@ -223,6 +306,23 @@ fn supervise(child: Child, budget: Duration, cancel: &AtomicBool) -> io::Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn output_capture_is_bounded_and_drained() {
+        let (bytes, truncated) = drain(&vec![42; MAX_OUTPUT + 8192][..]).unwrap();
+        assert_eq!(bytes, vec![42; MAX_OUTPUT]);
+        assert!(truncated);
+        let child = Command::new("/bin/echo")
+            .arg("visible guest fixture")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let report = capture(child, Duration::from_secs(1), &AtomicBool::new(false)).unwrap();
+        assert_eq!(report.console, b"visible guest fixture\n");
+        assert!(!report.console_truncated);
+        assert!(matches!(report.exit, GuestExit::Exited { success: true, .. }));
+    }
 
     #[test]
     fn real_child_exit_and_timeout_are_reaped() {
