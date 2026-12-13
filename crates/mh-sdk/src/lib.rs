@@ -95,6 +95,42 @@ impl Runtime {
         mh_effect::authorize(effect, gate).map_err(|_| SdkError::DestinationDenied)
     }
 
+    /// Deliver one completed, locally authorized guest job directly through
+    /// the linked ANP report endpoint. No network request can launch a guest.
+    /// A running job is retained, a collected job is never automatically
+    /// retried, and production/remote-effect permissions remain unchanged.
+    #[cfg(target_os = "linux")]
+    pub async fn deliver_guest_report<P: mh_anp::KeyProvider + Send + Sync + 'static>(
+        &self,
+        supervisor: &mut mh_zero::supervisor::GuestSupervisor,
+        job: mh_zero::supervisor::GuestJobId,
+        server: &mh_anp::LabReportServer<P>,
+        destination: String,
+        report_id: [u8; 16],
+        lifetime: std::time::Duration,
+    ) -> Result<(), mh_anp::TransportError> {
+        let report = supervisor.collect(job)
+            .map_err(|_| mh_anp::TransportError::Io)?
+            .ok_or(mh_anp::TransportError::Policy)?;
+        let bytes = report.encode().map_err(|_| mh_anp::TransportError::Policy)?;
+        let grant = mh_anp::ReportGrant::new(destination, report_id, bytes, lifetime)?;
+        server.serve_once(grant).await
+    }
+
+    /// Fetch an exact report over the separate local pinned ANP profile.
+    /// A decoded process report never becomes an execution permit.
+    #[cfg(target_os = "linux")]
+    pub async fn fetch_guest_report<P: mh_anp::KeyProvider + Send + Sync + 'static>(
+        &self,
+        client: &mh_anp::LabReportClient<P>,
+        destination: &str,
+        report_id: [u8; 16],
+    ) -> Result<mh_zero::conventional::GuestReport, mh_anp::TransportError> {
+        let bytes = client.fetch(destination, report_id).await?;
+        mh_zero::conventional::GuestReport::decode(&bytes)
+            .map_err(|_| mh_anp::TransportError::Policy)
+    }
+
     pub fn attach_terminal(&self) -> Result<(), mh_product::ProductError> {
         let _ = self;
         mh_product::attach(Product::TerminalV4, false)

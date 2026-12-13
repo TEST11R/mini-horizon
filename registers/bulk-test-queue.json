@@ -5,6 +5,23 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-ANP-DIRECT-GUEST-REPORT",
+      "work": "Build the exact canonical local report stream and existing SDK guest report integration. Exercise a completed conventional guest, one-use report delivery and binary output decoding.",
+      "requires": "ANP 7bcaa9a; local operator provisioned TLS and ANP identity pins; no remote guest execution or production gate change.",
+      "command": [
+        "cargo",
+        "check",
+        "--locked",
+        "-p",
+        "mh-sdk",
+        "-p",
+        "mh-zero",
+        "--bins"
+      ],
+      "status": "pending",
+      "development": "Direct existing SDK methods consume the supervisor's completed guest report and call canonical ANP serve_once/fetch. Versioned bounded report codec and CLI binary output added. Build host SSH unavailable; no linked execution claimed."
+    },
+    {
       "id": "MH-ANP-ENDPOINT-SUPERVISION",
       "work": "Compile and exercise bounded multi-session canonical pinned control listener, explicit stop and reaping; new upstream QUIC operation deadline pin.",
       "status": "pending",

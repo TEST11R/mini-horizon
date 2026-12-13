@@ -7,13 +7,14 @@ fn main() -> std::process::ExitCode {
     use std::{path::Path, process::ExitCode, sync::atomic::AtomicBool, time::Duration};
 
     let mut args: Vec<_> = std::env::args_os().skip(1).collect();
-    let report = args.first().is_some_and(|arg| arg == "--report");
+    let binary_report = args.first().is_some_and(|arg| arg == "--binary-report");
+    let report = binary_report || args.first().is_some_and(|arg| arg == "--report");
     if report {
         args.remove(0);
     }
     if args.len() != 5 {
         eprintln!(
-            "usage: horizon-visible-guest [--report] QEMU KERNEL INITRAMFS MEMORY_MIB MAX_SECONDS"
+            "usage: horizon-visible-guest [--report|--binary-report] QEMU KERNEL INITRAMFS MEMORY_MIB MAX_SECONDS"
         );
         eprintln!("Local non-root operator only; no networking or host filesystem sharing.");
         return ExitCode::from(2);
@@ -44,7 +45,13 @@ fn main() -> std::process::ExitCode {
             .and_then(|mut supervisor| {
                 let id = supervisor.start(std::sync::Arc::new(guest))?;
                 supervisor.wait(id)
-            }).map(|report| {
+            }).and_then(|report| {
+            if binary_report {
+                use std::io::Write;
+                let bytes = report.encode()?;
+                std::io::stdout().lock().write_all(&bytes)?;
+                return Ok(report.exit);
+            }
             // Do not write raw guest escape sequences to the operator's
             // terminal. The bounded byte evidence is escaped.
             println!("console={:?}", String::from_utf8_lossy(&report.console));
@@ -54,7 +61,7 @@ fn main() -> std::process::ExitCode {
             );
             println!("console_truncated={}", report.console_truncated);
             println!("diagnostics_truncated={}", report.diagnostics_truncated);
-            report.exit
+            Ok(report.exit)
         })
     } else {
         guest.run(&cancel)
