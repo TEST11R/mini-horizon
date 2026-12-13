@@ -15,7 +15,7 @@
         "horizon-peer"
       ],
       "status": "pending",
-      "development": "Visible KVM runtime actually booted on srv22075 (Ubuntu kernel, non-root, completed init and clean shutdown). Locked horizon-peer built against ANP 8fd54bcd on Rust 1.89. Three targeted route and worker checks passed; no remote guest launch or production gate promotion."
+      "development": "Visible KVM runtime actually booted on srv22075 (Ubuntu kernel, non-root, completed init and clean shutdown). Locked horizon-peer built against ANP 8fd54bcd on Rust 1.89. Three targeted route and worker checks passed. Rebuilt against ca781d81 with guest report validation before receipt. Local QUIC acceptance and rejection plus guest bounds passed. no remote guest launch or production gate promotion."
     },
     {
       "id": "MH-PEER-REPORT-COMMANDS",

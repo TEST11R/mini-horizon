@@ -86,8 +86,12 @@ impl GuestReport {
         Ok(bytes)
     }
 
-    /// Decode a complete bounded report, rejecting trailing or malformed bytes.
-    pub fn decode(bytes: &[u8]) -> io::Result<Self> {
+    /// Check a complete wire report without allocating copies of either output.
+    pub fn validate_encoded(bytes: &[u8]) -> io::Result<()> {
+        Self::parse_header(bytes).map(|_| ())
+    }
+
+    fn parse_header(bytes: &[u8]) -> io::Result<(GuestExit, usize, u8)> {
         if bytes.len() < REPORT_HEADER || bytes.len() > REPORT_HEADER + 2 * MAX_OUTPUT
             || &bytes[..8] != REPORT_MAGIC || bytes[9] & !7 != 0
         {
@@ -110,7 +114,12 @@ impl GuestReport {
             3 if code == 0 && !success => GuestExit::Cancelled,
             _ => return Err(invalid("invalid guest report exit")),
         };
-        let boundary = REPORT_HEADER + console_len;
+        Ok((exit, REPORT_HEADER + console_len, flags))
+    }
+
+    /// Decode a complete bounded report, rejecting trailing or malformed bytes.
+    pub fn decode(bytes: &[u8]) -> io::Result<Self> {
+        let (exit, boundary, flags) = Self::parse_header(bytes)?;
         Ok(Self {
             exit,
             console: bytes[REPORT_HEADER..boundary].to_vec(),

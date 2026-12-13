@@ -189,7 +189,7 @@ async fn report_command(
                 .ok_or(TransportError::Configuration)?;
             let bytes = files::read_private(&parent, name, MAX_REPORT_BYTES)
                 .map_err(|_| TransportError::Policy)?;
-            GuestReport::decode(&bytes).map_err(|_| TransportError::Policy)?;
+            GuestReport::validate_encoded(&bytes).map_err(|_| TransportError::Policy)?;
             bytes
         };
         let grant = ReportGrant::new(destination.clone(), id, bytes, Duration::from_secs(120))?;
@@ -207,8 +207,9 @@ async fn report_command(
             }
             _ => return Err(TransportError::Configuration),
         };
-        let bytes = client.fetch(destination, id).await?;
-        GuestReport::decode(&bytes).map_err(|_| TransportError::Policy)?;
+        let bytes = client.fetch_validated(destination, id, |payload| {
+            GuestReport::validate_encoded(payload).map_err(|_| TransportError::Policy)
+        }).await?;
         let mut output = io::stdout().lock();
         output.write_all(&bytes).and_then(|_| output.flush()).map_err(|_| TransportError::Io)
     }

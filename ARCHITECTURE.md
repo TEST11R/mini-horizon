@@ -41,7 +41,7 @@ mh-sdk  (embedded / sidecar / federated mode flag)
 | Plane | CP-005 relationship |
 | --- | --- |
 | Hybrid TLS | One loopback rustls/aws-lc session. Not wired into `mh-link` or ANP. |
-| ANP | `anp-core` at `8fd54bcd` is linked. Draft control frames are exchanged in process and stop before an unreviewed proof. `ReleaseGate::ANP_READY` is false. `anp-transport-quic` is linked through configured listen and dial entry points guarded by upstream readiness and identity review. `mh-quic` is laboratory QUIC, not ANP. |
+| ANP | `anp-core` at `ca781d81` is linked. Draft control frames are exchanged in process and stop before an unreviewed proof. `ReleaseGate::ANP_READY` is false. `anp-transport-quic` is linked through configured listen and dial entry points guarded by upstream readiness and identity review. `mh-quic` is laboratory QUIC, not ANP. |
 | AMF | Git dependency. Guard authorize/revoke/insert are upstream functions. |
 | SSDB | Client types are reachable through `amf-storage`. One optional engine process was probed. Not qualified. |
 | ZERO | Adapter trait only. `destination_permit` is false. `admit` denies every class. |
