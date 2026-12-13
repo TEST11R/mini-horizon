@@ -32,7 +32,13 @@ impl Output {
             return Err(TransportError::Policy);
         }
         let parent = File::open(&directory).map_err(|_| TransportError::Io)?;
-        let temporary = directory.join(format!(".mh-report-{}.part", std::process::id()));
+        // Multiple locally prepared outputs in one process must never share
+        // a staging name. A leftover stage is never overwritten.
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let temporary = directory.join(format!(
+            ".mh-report-{}-{}.part", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
         let file = OpenOptions::new()
             .write(true)
             .create_new(true)

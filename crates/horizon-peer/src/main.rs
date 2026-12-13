@@ -264,10 +264,14 @@ async fn report_command(
             _ => return Err(TransportError::Configuration),
         };
         let bytes = client.fetch_validated(destination, id, |payload| {
-            GuestReport::validate_encoded(payload).map_err(|_| TransportError::Policy)
+            GuestReport::validate_encoded(payload).map_err(|_| TransportError::Policy)?;
+            if let Some(file) = destination_file {
+                file.publish(payload)?;
+            }
+            Ok(())
         }).await?;
-        if let Some(file) = destination_file {
-            return file.publish(&bytes);
+        if save {
+            return Ok(());
         }
         let mut output = io::stdout().lock();
         output.write_all(&bytes).and_then(|_| output.flush()).map_err(|_| TransportError::Io)

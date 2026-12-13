@@ -1,6 +1,6 @@
 //! Boundary to canonical ANP. This crate does not vendor or replace it.
 //!
-//! Inspected and linked revision `f841efb6be2f3782c0f498542e1f066afd47c973`.
+//! Inspected and linked revision `6f2b655b0bff0efe4d2a24af19ab16c7ff384a91`.
 //! `anp_core::release_gate::ReleaseGate::ANP_READY` is read from that crate.
 //! It is false. Configured transport and production application streams remain closed.
 //! Explicit draft application sessions support bounded, locally authorized data exchanges.
@@ -27,7 +27,7 @@ pub use draft::{
 };
 
 pub const ANP_REPOSITORY: &str = "https://github.com/TEST11R/arcum-protocol-build";
-pub const ANP_COMMIT: &str = "f841efb6be2f3782c0f498542e1f066afd47c973";
+pub const ANP_COMMIT: &str = "6f2b655b0bff0efe4d2a24af19ab16c7ff384a91";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AnpBinding {
