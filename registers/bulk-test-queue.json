@@ -15,7 +15,7 @@
         "horizon-peer"
       ],
       "status": "pending",
-      "development": "Configured distinct loopback endpoints exchanged a 25-byte valid report byte-exactly across two CLI processes with independent encrypted identities and mutual TLS. Both exited successfully after ANP e83e2c24 close draining. Two-host exchange pending. Visible KVM runtime actually booted on srv22075 (Ubuntu kernel, non-root, completed init and clean shutdown). Locked horizon-peer built against ANP 8fd54bcd on Rust 1.89. Three targeted route and worker checks passed. Rebuilt against ca781d81 with guest report validation before receipt. Local QUIC acceptance and rejection plus guest bounds passed. no remote guest launch or production gate promotion."
+      "development": "Configured distinct loopback endpoints exchanged a 25-byte valid report byte-exactly across two CLI processes with independent encrypted identities and mutual TLS. Both exited successfully after ANP e83e2c24 close draining. Archive d101299b verified on srv22073 and srv22075. Exact cross-host QUIC timed out in both directions under default-deny inbound policy. No firewall changes. Local create-only report publication passed exact byte and private mode checks. Visible KVM runtime actually booted on srv22075 (Ubuntu kernel, non-root, completed init and clean shutdown). Locked horizon-peer built against ANP 8fd54bcd on Rust 1.89. Three targeted route and worker checks passed. Rebuilt against ca781d81 with guest report validation before receipt. Local QUIC acceptance and rejection plus guest bounds passed. no remote guest launch or production gate promotion."
     },
     {
       "id": "MH-PEER-REPORT-COMMANDS",

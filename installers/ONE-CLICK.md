@@ -41,3 +41,5 @@ anp identity generate --out /PRIVATE/identity --passphrase-stdin < /PROTECTED/id
 ```
 
 The configured peer requires a separate operator-provisioned private TLS directory under that identity with ca.der, cert.der and key.pk8. Provision the two peers independently. The passphrase reader accepts at most 4096 input bytes including an optional trailing LF or CRLF.
+
+For either report fetch command, append `--output /PRIVATE/received.bin` to save a result under a private local directory. The peer checks the destination before dialing, validates the guest report before acknowledging it, and publishes the file after the exchange using a no-replace rename. An existing name, including a symlink, is refused. The network receipt confirms validation only. Check local process success for durable publication.

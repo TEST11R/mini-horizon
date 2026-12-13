@@ -1,5 +1,8 @@
 #![forbid(unsafe_code)]
 
+#[cfg(target_os = "linux")]
+mod report_file;
+
 use std::io::{self, Write};
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
@@ -82,9 +85,9 @@ async fn main() -> ExitCode {
             eprintln!(
                 "usage: horizon-peer laboratory-serve [addr] | laboratory-call <addr>\n\
                  report-serve BIND IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID REPORT_FILE\n\
-                 report-fetch PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID SERVER_NAME\n\
+                 report-fetch PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID SERVER_NAME [--output PRIVATE_FILE]\n\
                  report-serve-configured LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID REPORT_FILE\n\
-                 report-fetch-configured LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID SERVER_NAME\n\
+                 report-fetch-configured LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID SERVER_NAME [--output PRIVATE_FILE]\n\
                  guest-run-serve LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID QEMU KERNEL INITRAMFS MEMORY_MIB MAX_SECONDS\n\
                  Configured commands require exact locally supplied socket and peer pins.\n\
                  Guest execution is started by the local operator, never the network.\n\
@@ -123,10 +126,11 @@ async fn report_command(
     let run_guest = command == "guest-run-serve";
     let serving = matches!(command, "report-serve" | "report-serve-configured" | "guest-run-serve");
     let expected = if run_guest { 11 } else if configured { 7 } else { 6 };
-    if args.len() != expected || files::uid() == 0 || io::stdin().is_terminal() {
+    let save = !serving && args.len() == expected + 2 && args[expected] == "--output";
+    if (!save && args.len() != expected) || files::uid() == 0 || io::stdin().is_terminal() {
         return Err(TransportError::Configuration);
     }
-    if !serving && io::stdout().is_terminal() {
+    if !serving && !save && io::stdout().is_terminal() {
         return Err(TransportError::Configuration);
     }
     let local_or_peer: SocketAddr = args[0].parse().map_err(|_| TransportError::Configuration)?;
@@ -196,6 +200,11 @@ async fn report_command(
         eprintln!("one-use report endpoint listening {}", server.local_addr()?);
         server.serve_once(grant).await
     } else {
+        let destination_file = if save {
+            Some(report_file::Output::prepare(Path::new(&args[expected + 1]))?)
+        } else {
+            None
+        };
         let client = match (&peers, peer) {
             (Some(peers), Some(peer)) => LabReportClient::configured(
                 peers, local_or_peer, peer, args[5 + offset].clone(), tls, identity, *pin.as_bytes(),
@@ -210,6 +219,9 @@ async fn report_command(
         let bytes = client.fetch_validated(destination, id, |payload| {
             GuestReport::validate_encoded(payload).map_err(|_| TransportError::Policy)
         }).await?;
+        if let Some(file) = destination_file {
+            return file.publish(&bytes);
+        }
         let mut output = io::stdout().lock();
         output.write_all(&bytes).and_then(|_| output.flush()).map_err(|_| TransportError::Io)
     }
