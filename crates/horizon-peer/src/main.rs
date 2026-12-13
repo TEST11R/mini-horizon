@@ -16,6 +16,17 @@ async fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
     let permit = LaboratoryPermit::acknowledge_not_production();
     match args.next().as_deref() {
+        #[cfg(target_os = "linux")]
+        Some(command @ ("report-serve" | "report-fetch" | "report-serve-configured"
+            | "report-fetch-configured" | "guest-run-serve")) => {
+            match report_command(command, args.collect()).await {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => {
+                    eprintln!("report exchange refused: {error}");
+                    ExitCode::from(2)
+                }
+            }
+        }
         Some("laboratory-serve") => {
             let bind = args.next().unwrap_or_else(|| "127.0.0.1:0".to_owned());
             let listener = match TcpListener::bind(&bind).await {
@@ -70,9 +81,152 @@ async fn main() -> ExitCode {
         _ => {
             eprintln!(
                 "usage: horizon-peer laboratory-serve [addr] | laboratory-call <addr>\n\
-                 hybrid ANP is not wired; this process is an explicit laboratory fixture"
+                 report-serve BIND IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID REPORT_FILE\n\
+                 report-fetch PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID SERVER_NAME\n\
+                 report-serve-configured LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID REPORT_FILE\n\
+                 report-fetch-configured LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID SERVER_NAME\n\
+                 guest-run-serve LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID QEMU KERNEL INITRAMFS MEMORY_MIB MAX_SECONDS\n\
+                 Configured commands require exact locally supplied socket and peer pins.\n\
+                 Guest execution is started by the local operator, never the network.\n\
+                 Passphrase input: protected noninteractive stdin. Production ANP remains closed."
             );
             ExitCode::from(2)
         }
     }
+}
+
+
+/// A direct entry point in the existing peer executable. All configuration
+/// is locally supplied; the network cannot choose a file or launch a guest.
+/// One process handles one explicitly authorized read-only report transfer.
+#[cfg(target_os = "linux")]
+async fn report_command(
+    command: &str,
+    args: Vec<String>,
+) -> Result<(), mh_anp::TransportError> {
+    use anp_core::local::{
+        EndpointId, SCHEMA_VERSION,
+        discovery::{Candidate, ConfiguredPeers, PeerDefinition, TransportKind},
+    };
+    use anp_keys_aws_lc::files;
+    use mh_anp::{
+        pinned::{DraftIdentity, TlsCredentials},
+        LabReportClient, LabReportServer, ReportGrant, TransportError, MAX_REPORT_BYTES,
+    };
+    use mh_zero::{
+        conventional::{Guest, GuestReport},
+        supervisor::GuestSupervisor,
+    };
+    use std::{io::IsTerminal, net::SocketAddr, path::Path, time::Duration};
+
+    let configured = matches!(command, "report-serve-configured" | "report-fetch-configured" | "guest-run-serve");
+    let run_guest = command == "guest-run-serve";
+    let serving = matches!(command, "report-serve" | "report-serve-configured" | "guest-run-serve");
+    let expected = if run_guest { 11 } else if configured { 7 } else { 6 };
+    if args.len() != expected || files::uid() == 0 || io::stdin().is_terminal() {
+        return Err(TransportError::Configuration);
+    }
+    if !serving && io::stdout().is_terminal() {
+        return Err(TransportError::Configuration);
+    }
+    let local_or_peer: SocketAddr = args[0].parse().map_err(|_| TransportError::Configuration)?;
+    let offset = usize::from(configured);
+    let peer = if configured {
+        Some(args[1].parse::<SocketAddr>().map_err(|_| TransportError::Configuration)?)
+    } else {
+        None
+    };
+    let directory = files::open_private_dir(Path::new(&args[1 + offset]))
+        .map_err(|_| TransportError::Policy)?;
+    let pin: EndpointId = args[2 + offset].parse().map_err(|_| TransportError::Configuration)?;
+    let destination = &args[3 + offset];
+    let id = report_id(&args[4 + offset])?;
+    let tls = TlsCredentials::from_private_directory(&directory.join("tls"))?;
+    let identity = Arc::new(DraftIdentity::open_local(&directory, io::stdin().lock())?);
+    // Construct the existing canonical peer table from explicit local
+    // operator arguments. No network record can supply either address.
+    let peers = peer.map(|peer| {
+        let entry = |endpoint, address| PeerDefinition {
+            endpoint,
+            candidates: vec![Candidate { priority: 1, transport: TransportKind::Quic, address }],
+        };
+        ConfiguredPeers::from_local_config(SCHEMA_VERSION, vec![
+            entry(EndpointId::from_pinned_bytes(identity.pin()), local_or_peer),
+            entry(pin, peer),
+        ]).map_err(|_| TransportError::Configuration)
+    }).transpose()?;
+    if serving {
+        let server = match (&peers, peer) {
+            (Some(peers), Some(peer)) => LabReportServer::bind_configured(
+                peers, local_or_peer, peer, tls, identity, *pin.as_bytes(),
+            )?,
+            (None, None) => LabReportServer::bind(local_or_peer, tls, identity, *pin.as_bytes())?,
+            _ => return Err(TransportError::Configuration),
+        };
+        let bytes = if run_guest {
+            // Execute exactly the operator-supplied immutable guest using
+            // the existing non-root visible VM runner. No accepted packet
+            // selects a path, command, argument or triggers execution.
+            let memory = args[9].parse::<u16>().map_err(|_| TransportError::Configuration)?;
+            let seconds = args[10].parse::<u64>().map_err(|_| TransportError::Configuration)?;
+            let guest = Guest::configure(
+                Path::new(&args[6]), Path::new(&args[7]), Path::new(&args[8]),
+                memory, Duration::from_secs(seconds),
+            ).map_err(|_| TransportError::Policy)?;
+            eprintln!("starting operator-authorized visible KVM guest");
+            let report = tokio::task::spawn_blocking(move || {
+                let mut supervisor = GuestSupervisor::new(1, u32::from(memory))?;
+                let job = supervisor.start(Arc::new(guest))?;
+                supervisor.wait(job)
+            }).await.map_err(|_| TransportError::Io)?
+                .map_err(|_| TransportError::Io)?;
+            report.encode().map_err(|_| TransportError::Policy)?
+        } else {
+            let source = Path::new(&args[5 + offset]);
+            let parent = files::open_private_dir(source.parent().ok_or(TransportError::Configuration)?)
+                .map_err(|_| TransportError::Policy)?;
+            let name = source.file_name().and_then(|s| s.to_str())
+                .ok_or(TransportError::Configuration)?;
+            let bytes = files::read_private(&parent, name, MAX_REPORT_BYTES)
+                .map_err(|_| TransportError::Policy)?;
+            GuestReport::decode(&bytes).map_err(|_| TransportError::Policy)?;
+            bytes
+        };
+        let grant = ReportGrant::new(destination.clone(), id, bytes, Duration::from_secs(120))?;
+        eprintln!("one-use report endpoint listening {}", server.local_addr()?);
+        server.serve_once(grant).await
+    } else {
+        let client = match (&peers, peer) {
+            (Some(peers), Some(peer)) => LabReportClient::configured(
+                peers, local_or_peer, peer, args[5 + offset].clone(), tls, identity, *pin.as_bytes(),
+            )?,
+            (None, None) => {
+                let bind = if local_or_peer.is_ipv4() { "127.0.0.1:0" } else { "[::1]:0" };
+                let bind = bind.parse().map_err(|_| TransportError::Configuration)?;
+                LabReportClient::new(bind, local_or_peer, args[5].clone(), tls, identity, *pin.as_bytes())?
+            }
+            _ => return Err(TransportError::Configuration),
+        };
+        let bytes = client.fetch(destination, id).await?;
+        GuestReport::decode(&bytes).map_err(|_| TransportError::Policy)?;
+        let mut output = io::stdout().lock();
+        output.write_all(&bytes).and_then(|_| output.flush()).map_err(|_| TransportError::Io)
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn report_id(text: &str) -> Result<[u8; 16], mh_anp::TransportError> {
+    use mh_anp::TransportError;
+    if text.len() != 32 || !text.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)) {
+        return Err(TransportError::Configuration);
+    }
+    let mut bytes = [0_u8; 16];
+    for (index, slot) in bytes.iter_mut().enumerate() {
+        *slot = u8::from_str_radix(&text[index * 2..index * 2 + 2], 16)
+            .map_err(|_| TransportError::Configuration)?;
+    }
+    if bytes == [0; 16] {
+        return Err(TransportError::Configuration);
+    }
+    Ok(bytes)
 }

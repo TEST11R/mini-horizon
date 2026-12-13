@@ -1,7 +1,9 @@
 //! Calls canonical AMF `WorkflowPlanner`. A plan is not a grant and not a run.
 //!
-//! `execute_plan` does not call `workflow_runtime`, `workflow_dispatch`, or a
-//! worker. Those paths stay closed in this checkpoint.
+//! A plan alone never authorizes execution. The durable adapter supplies the
+//! canonical run store and authenticated worker supervisor separately.
+
+pub mod durable;
 
 use amf_core::services::ServiceRegistry;
 use amf_core::workflow::{WorkflowDefinition, WorkflowError, WorkflowPlan, WorkflowPlanner};

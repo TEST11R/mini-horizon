@@ -1,10 +1,7 @@
 //! Post-Ready control events only. The transport and the exact Open/Decision
 //! matching stay upstream. No event here authorizes a stream or an effect.
 pub use anp_core::framing::{Frame, OpenRoute};
-use anp_core::{
-    control_channel::DraftControl, control_lifecycle::Event, framing::FrameType,
-    transport::TransportError,
-};
+use anp_core::{control_lifecycle::Event, framing::FrameType, transport::TransportError};
 use anp_transport_quic::QuicChannel;
 
 pub enum Incoming {
@@ -56,9 +53,9 @@ fn incoming(
 }
 
 /// Owned by a single pinned channel. Reconnect creates a different owner.
-pub struct RoutedControl(DraftControl<QuicChannel>);
+pub struct RoutedControl(crate::managed::ManagedControl<QuicChannel>);
 impl RoutedControl {
-    pub(crate) fn new(channel: DraftControl<QuicChannel>) -> Self {
+    pub(crate) fn new(channel: crate::managed::ManagedControl<QuicChannel>) -> Self {
         Self(channel)
     }
 

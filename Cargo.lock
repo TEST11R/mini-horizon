@@ -47,7 +47,7 @@ dependencies = [
 [[package]]
 name = "anp-core"
 version = "0.1.0"
-source = "git+https://github.com/TEST11R/arcum-protocol-build?rev=de26dfab48784ee5827a1c1ac3d9adc83db0762e#de26dfab48784ee5827a1c1ac3d9adc83db0762e"
+source = "git+https://github.com/TEST11R/arcum-protocol-build?rev=8fd54bcd5b1a2bc86d8047acb654b5d9b86ba221#8fd54bcd5b1a2bc86d8047acb654b5d9b86ba221"
 dependencies = [
  "aws-lc-rs",
  "serde_json",
@@ -58,7 +58,7 @@ dependencies = [
 [[package]]
 name = "anp-keys-aws-lc"
 version = "0.1.0"
-source = "git+https://github.com/TEST11R/arcum-protocol-build?rev=de26dfab48784ee5827a1c1ac3d9adc83db0762e#de26dfab48784ee5827a1c1ac3d9adc83db0762e"
+source = "git+https://github.com/TEST11R/arcum-protocol-build?rev=8fd54bcd5b1a2bc86d8047acb654b5d9b86ba221#8fd54bcd5b1a2bc86d8047acb654b5d9b86ba221"
 dependencies = [
  "anp-core",
  "argon2",
@@ -72,7 +72,7 @@ dependencies = [
 [[package]]
 name = "anp-transport-quic"
 version = "0.1.0"
-source = "git+https://github.com/TEST11R/arcum-protocol-build?rev=de26dfab48784ee5827a1c1ac3d9adc83db0762e#de26dfab48784ee5827a1c1ac3d9adc83db0762e"
+source = "git+https://github.com/TEST11R/arcum-protocol-build?rev=8fd54bcd5b1a2bc86d8047acb654b5d9b86ba221#8fd54bcd5b1a2bc86d8047acb654b5d9b86ba221"
 dependencies = [
  "anp-core",
  "anp-keys-aws-lc",
@@ -529,8 +529,12 @@ dependencies = [
 name = "horizon-peer"
 version = "0.1.0"
 dependencies = [
+ "anp-core",
+ "anp-keys-aws-lc",
  "mh-amf",
+ "mh-anp",
  "mh-link",
+ "mh-zero",
  "tokio",
 ]
 

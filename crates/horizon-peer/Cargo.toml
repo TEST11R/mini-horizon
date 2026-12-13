@@ -7,6 +7,10 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+anp-core.workspace = true
+anp-keys-aws-lc.workspace = true
+mh-anp.workspace = true
+mh-zero.workspace = true
 mh-amf.workspace = true
 mh-link.workspace = true
 tokio.workspace = true

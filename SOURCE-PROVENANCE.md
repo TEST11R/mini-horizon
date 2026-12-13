@@ -5,7 +5,7 @@ Recorded 2026-12-07 from the GitHub API and, for AMF, a depth-1 clone whose
 proprietary or `UNLICENSED` source was copied.
 
 Current dependency compatibility batch uses AMF `887d72711da3967452a97adaa844ce6a74e16eac` with the
-vendored client pin updated to zeroize 1.9.1, and ANP `de26dfab48784ee5827a1c1ac3d9adc83db0762e`.
+vendored client pin updated to zeroize 1.9.1, and ANP `8fd54bcd5b1a2bc86d8047acb654b5d9b86ba221`.
 The entries below document the preceding provenance inspection.
 
 | Repository | Commit | Imported into this repo | License observed | Compatibility | Security state observed | Test evidence |

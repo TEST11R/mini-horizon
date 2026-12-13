@@ -5,6 +5,250 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-CONFIGURED-VISIBLE-GUEST-REPORT",
+      "work": "Exchange the completed report between independently provisioned hosts.",
+      "command": [
+        "cargo",
+        "build",
+        "--locked",
+        "-p",
+        "horizon-peer"
+      ],
+      "status": "pending",
+      "development": "Visible KVM runtime actually booted on srv22075 (Ubuntu kernel, non-root, completed init and clean shutdown). Locked horizon-peer built against ANP 8fd54bcd on Rust 1.89. Three targeted route and worker checks passed; no remote guest launch or production gate promotion."
+    },
+    {
+      "id": "MH-PEER-REPORT-COMMANDS",
+      "work": "Compile existing horizon-peer report-serve/fetch using persisted independent canonical identity stores and private DER TLS credentials. Execute actual local operator provisioned guest report through the data stream; verify exact output and wrong pin refusal.",
+      "command": [
+        "cargo",
+        "build",
+        "--locked",
+        "-p",
+        "horizon-peer"
+      ],
+      "status": "pending",
+      "development": "Existing peer executable now includes direct report commands; canonical ANP e5e7480 loader. Native guest library and report codec compiled separately; full linked dependency build pending."
+    },
+    {
+      "id": "MH-ANP-DIRECT-GUEST-REPORT",
+      "work": "Build the exact canonical local report stream and existing SDK guest report integration. Exercise a completed conventional guest, one-use report delivery and binary output decoding.",
+      "requires": "ANP 7bcaa9a; local operator provisioned TLS and ANP identity pins; no remote guest execution or production gate change.",
+      "command": [
+        "cargo",
+        "check",
+        "--locked",
+        "-p",
+        "mh-sdk",
+        "-p",
+        "mh-zero",
+        "--bins"
+      ],
+      "status": "pending",
+      "development": "Direct existing SDK methods consume the supervisor's completed guest report and call canonical ANP serve_once/fetch. Versioned bounded report codec and CLI binary output added. Build host SSH unavailable; no linked execution claimed."
+    },
+    {
+      "id": "MH-ANP-ENDPOINT-SUPERVISION",
+      "work": "Compile and exercise bounded multi-session canonical pinned control listener, explicit stop and reaping; new upstream QUIC operation deadline pin.",
+      "status": "pending",
+      "command": [
+        "cargo",
+        "check",
+        "--locked",
+        "-p",
+        "mh-anp"
+      ],
+      "development": "Source implementation on canonical ANP 86e37d3. No application-stream or independent-review gate changed."
+    },
+    {
+      "id": "MH-VISIBLE-GUEST-SUPERVISOR",
+      "work": "Compile local conventional KVM guest supervisor; execute operator-approved guest with bounded memory/job custody, cancel and collect reports.",
+      "status": "pending",
+      "command": [
+        "cargo",
+        "check",
+        "--locked",
+        "-p",
+        "mh-zero",
+        "--bins"
+      ],
+      "development": "Local CLI report path uses the supervisor. No canonical ZERO isolation or remote execution permit claimed."
+    },
+    {
+      "id": "MH-ANP-LOOPBACK-DRAFT-CONTROL",
+      "work": "Compile and execute the exact linked canonical QUIC loopback listener and endpoint-owned route client with real local pinned identities. Exercise ping, route denial, cancellation and reconnect. Configured transport and application data remain review-gated.",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-anp"
+      ],
+      "status": "pending",
+      "development": "Unique local Ping sequence, explicit endpoint ownership, formatted source. Full dependency-linked ANP compile pending."
+    },
+    {
+      "id": "MH-VISIBLE-GUEST-REPORT",
+      "work": "Compile and exercise bounded console and diagnostic capture for locally provisioned conventional KVM guest. No canonical ZERO qualification or remote authority claimed.",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-zero"
+      ],
+      "status": "pending",
+      "development": "Native Rust 1.89 -D warnings compilation of mh-zero and horizon-visible-guest on srv22075; optional --report prints bounded escaped console and diagnostics. Actual QEMU run and canonical ZERO remain pending."
+    },
+    {
+      "id": "MH-ANP-ROUTE-ENDPOINT-INSTALLER",
+      "work": "Compile route driver in reviewed listener and dialer; verify bounded canonical control session and package new conventional guest binary through locked source installer. No release gate changed.",
+      "development": "Exact canonical control source subset and managed exchange compiled with cached Tokio. Full QUIC dependencies not linked.",
+      "status": "pending",
+      "command": [
+        "cargo",
+        "check",
+        "--locked",
+        "--workspace",
+        "--bins"
+      ]
+    },
+    {
+      "id": "MH-ANP-ROUTE-EXCHANGE",
+      "work": "Compile the canonical ANP route client, responder and lifetime custody pin; exercise real pinned QUIC control exchange, ping, cancellation, deadline and wrong-role refusal. Application streams and independent destination authority remain separate.",
+      "requires": "ANP d1c76156976bab1ac7f1789a22e9f01eb82e08f7",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-anp"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "MH-LOCAL-VISIBLE-GUEST-CLI",
+      "work": "Build and run local operator-visible conventional QEMU/KVM guest CLI under non-root KVM account with independently approved immutable artifacts; verify exit and resource budget. No canonical ZERO permit.",
+      "command": [
+        "cargo",
+        "build",
+        "--locked",
+        "-p",
+        "mh-zero",
+        "--bin",
+        "horizon-visible-guest"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "MH-CONVENTIONAL-VM-PROCESS",
+      "work": "Install an approved conventional QEMU/KVM package and independently verified guest kernel/initramfs; exercise Guest::run under a dedicated non-root account with KVM access, check serial console, timeout and cancellation. Integrate destination authorization separately. No canonical ZERO permit is granted.",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-zero"
+      ],
+      "development": "Rust 1.89 exact standalone mh-zero compile -D warnings and 6 native tests passed; real child exit/timeout/cancellation reaped, resource and path bounds refused. QEMU is absent and no QEMU guest run performed. Earlier fixed KVM guest probe remains separate. Operator-visible, no network or host filesystem sharing.",
+      "status": "pending"
+    },
+    {
+      "id": "MH-ANP-PROVIDER-CAPACITY",
+      "work": "Compile and test Mini Horizon against canonical signing-capacity fix, run real pinned QUIC endpoint and cancellation regressions.",
+      "requires": "ANP 3663bd2364492dbd920ee28cfeb6071e9091bfec; no release or application authorization gate changed.",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-anp"
+      ],
+      "development": "Canonical ANP real Tokio focused helper tests 2 passed. Exact 48 library files and lock verified for canonical cargo check; offline full dependency build exited 124 during aws-lc-sys compilation. Source pin only; full dependency-linked Mini Horizon not verified.",
+      "status": "pending"
+    },
+    {
+      "id": "MH-CANONICAL-ANP-MANAGED-DEADLINES",
+      "work": "Run full dependency-linked mh-anp and real pinned QUIC listener/dialer, timeout and reconnect regression. Independently review the application stream profile and identity construction.",
+      "requires": "Canonical ANP 6b53bd4904a31867071fe64e68ff12cb289287cc; readiness and destination authorization remain closed.",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-anp"
+      ],
+      "development": "21 native canonical control, framing and negotiation tests passed. Managed wrapper compiled using the exact canonical source subset and cached Tokio; 3 focused native tests passed. Complete configured listener and dialer dependency-linked build pending.",
+      "status": "pending"
+    },
+    {
+      "id": "MH-ZERO-CONVENTIONAL-KVM-GUEST",
+      "work": "Qualify an operator-visible VM execution provider, authenticated guest identity, restricted network and explicit destination authority. Do not infer production isolation from guest execution.",
+      "requires": "Firecracker/jailer or other operator-approved conventional hypervisor; independently qualified guest execution and policy.",
+      "command": [
+        "cc",
+        "-std=c11",
+        "-D_GNU_SOURCE",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-O2",
+        "scripts/probe-kvm-guest.c",
+        "-o",
+        "probe-kvm-guest"
+      ],
+      "development": "Actual fixed disposable guest executed on srv22075: KVM API 12, expected I/O byte 0x2a, then HLT; handles closed. No host security changes, network, guest OS, remote executor, stealth or production permit.",
+      "status": "pending"
+    },
+    {
+      "id": "MH-ANP-PERSISTENT-CONTROL-QUIC",
+      "work": "Run the dependency-linked delayed 11-second Ping/Pong regression against pinned ANP and actual configured endpoints. Verify session idle and write deadlines, no application authority from Ready.",
+      "requires": "ANP application stream profile and independent identity review remain open. ZERO qualified destination provider remains independent.",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-anp"
+      ],
+      "development": "ANP native Rust 1.89 timer harness 3/3 passed. Exact 58 selected source files and 96 locked registry archives verified on srv22075. Offline locked QUIC test build timed out during libc compilation; delayed real QUIC regression not run. On srv22075 KVM_GET_API_VERSION returned 12 and KVM_CREATE_VM returned a disposable VM fd, closed immediately. Firecracker/jailer not installed in PATH; no guest boot, execution or ZERO qualification.",
+      "status": "pending"
+    },
+    {
+      "id": "MH-CANONICAL-ANP-LIVENESS-ZERO-PREFLIGHT",
+      "work": "Build the complete workspace against new canonical ANP pin; verify control lifecycle on real configured QUIC endpoints and qualify independent destination execution backend separately.",
+      "requires": "Reviewed ANP application stream profile and identity approval; qualified operator-visible ZERO isolation provider",
+      "command": [
+        "sh",
+        "scripts/verify.sh"
+      ],
+      "development": "ANP native framing/control lifecycle harness 9/9 passed; mh-zero native preflight 3/3 passed on srv22075. Actual host inspection found KVM device present, configured Firecracker and jailer absent, destination execution denied. Full dependency-linked build not run.",
+      "status": "pending"
+    },
+    {
+      "id": "MH-LOCKED-SOURCE-INSTALL",
+      "work": "Actual Rust 1.89 locked offline three-binary synthetic fixture build/stage passed on srv22075. Wrong revision, dirty source and existing prefix rejected. Full Mini Horizon dependency-linked build and signed distribution/service lifecycle not yet verified.",
+      "status": "pending",
+      "command": [
+        "sh",
+        "scripts/verify.sh"
+      ]
+    },
+    {
+      "id": "MH-AMF-DURABLE-WORKFLOW-RUNTIME",
+      "work": "Compile the new canonical durable workflow admission and worker supervisor adapter; run the focused origin, replay and cancellation fixtures, then execute a real SSDB-backed worker cycle with independent Auth, Guard and durable idempotent destination adapter.",
+      "requires": "Pinned AMF 887d727; actual destination execution and ANP/ZERO release boundaries remain separate.",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-amf"
+      ],
+      "status": "pending",
+      "development": "Source composed against exact upstream AMF signatures. Build server srv22075 SSH banner timed out; Rust compilation not performed in this session."
+    },
+    {
       "id": "MH-DESTINATION-RENEWAL",
       "work": "Check inventory-bound placement and renewal under reconnect, revocation and agent replacement.",
       "requires": "Authenticated remote identity and current destination authority",

@@ -1,14 +1,21 @@
 //! Boundary to canonical ANP. This crate does not vendor or replace it.
 //!
-//! Inspected and linked revision `de26dfab48784ee5827a1c1ac3d9adc83db0762e`.
+//! Inspected and linked revision `8fd54bcd5b1a2bc86d8047acb654b5d9b86ba221`.
 //! `anp_core::release_gate::ReleaseGate::ANP_READY` is read from that crate.
-//! It is false. Mini Horizon therefore does not open an ANP transport.
-//! Draft control frames are exchanged in process through `anp-core`.
-//! `crates/anp-transport-quic` is linked through the review-gated control adapter.
+//! It is false. Configured transport and production application streams remain closed.
+//! The separate local report profile can deliver one explicitly granted result.
+//! The explicit loopback draft adapter links the real canonical QUIC owner;
+//! its authenticated control exchange is not a reviewed production session.
 
 mod draft;
 pub mod pinned;
+pub mod managed;
 pub mod routing;
+pub mod exchange;
+
+// Direct use of the linked canonical adapter, not a second transport.
+pub use anp_core::{local::keys::KeyProvider, transport::TransportError};
+pub use anp_transport_quic::{LabReportClient, LabReportServer, ReportGrant, MAX_REPORT_BYTES};
 
 pub use draft::{
     accept_unreviewed_proof, denied_primary_suite_is_rejected, exchange_until_unreviewed_proof,
@@ -16,7 +23,7 @@ pub use draft::{
 };
 
 pub const ANP_REPOSITORY: &str = "https://github.com/TEST11R/arcum-protocol-build";
-pub const ANP_COMMIT: &str = "de26dfab48784ee5827a1c1ac3d9adc83db0762e";
+pub const ANP_COMMIT: &str = "8fd54bcd5b1a2bc86d8047acb654b5d9b86ba221";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AnpBinding {
