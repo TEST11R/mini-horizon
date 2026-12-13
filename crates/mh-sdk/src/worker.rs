@@ -1,5 +1,6 @@
 //! Scheduler placement only. The embedding supplies verified session identity,
 //! trusted receive time and current authorization. No execution permit is issued.
+pub mod workflow;
 use crate::Runtime;
 use mh_contracts::IdentityKind;
 use mh_session::HeartbeatClock;
@@ -395,6 +396,115 @@ mod tests {
         r.connect_worker(s).unwrap();
         (r, s)
     }
+    #[test]
+    fn workflow_admission_requires_live_custody_and_both_grants() {
+        use amf_contracts::{Identifier, InvocationScope};
+        use amf_core::{
+            dispatch::{DestinationGuard, DispatchError},
+            workflow_dispatch::WorkflowClock,
+            workflow_runtime::{authenticate_workflow_worker, WorkflowWorkerAuthenticator},
+        };
+        use std::sync::Mutex;
+        struct Auth;
+        impl WorkflowClock for Auth {
+            fn now_unix(&self) -> u64 {
+                10
+            }
+        }
+        impl WorkflowWorkerAuthenticator for Auth {
+            fn authorize_worker(
+                &self,
+                _: &Identifier,
+                _: &Identifier,
+                digest: &str,
+                _: u64,
+            ) -> Option<u64> {
+                (digest == amf_contracts::sha256_digest(&[1; 16])).then_some(50)
+            }
+        }
+        impl DestinationGuard for Auth {
+            fn authorize(&self, _: &InvocationScope) -> Result<(), DispatchError> {
+                Ok(())
+            }
+        }
+        let (mut r, s) = fixture();
+        let p = r
+            .place_worker_job(s, "read", 0, BTreeSet::new(), 1)
+            .unwrap();
+        r.claim_worker_job(&p, s, 5).unwrap();
+        let open = mh_anp::routing::OpenRoute {
+            service: "inventory",
+            operation: "read",
+            destination: "east",
+            capability: b"cap",
+        }
+        .frame(1)
+        .unwrap();
+        let invocation = || WorkerInvocation {
+            caller: "operator",
+            service: "inventory",
+            nonce: [2; 16],
+            policy_revision: 1,
+            payload: b"args",
+        };
+        let bound = r
+            .worker_invocation_scope(&p, s, &open, invocation())
+            .unwrap();
+        let grants = mh_amf::LaboratoryGuard::memory();
+        grants.insert(&mh_amf::grant_for(bound.clone())).unwrap();
+        let runtime = Mutex::new(r);
+        let custody = workflow::WorkerCustody {
+            runtime: &runtime,
+            placement: &p,
+            session: s,
+            clock: &Auth,
+        };
+        let auth = workflow::WorkerAuthority {
+            custody: &custody,
+            authority: &Auth,
+        };
+        let worker = Identifier::parse("east").unwrap();
+        let login = |credential: &[u8]| {
+            authenticate_workflow_worker(&auth, &bound.tenant, &worker, credential, 10)
+        };
+        assert!(login(&[0; 16]).is_err());
+        assert_eq!(login(&[1; 16]).unwrap().expires_at_unix(), 15);
+        let guard = workflow::WorkerDestination {
+            custody: &custody,
+            destination: &Auth,
+            grants: &grants,
+            open: &open,
+            invocation: invocation(),
+        };
+        let mut scope = bound.clone();
+        scope.argument_digest = amf_contracts::sha256_digest(b"wrong");
+        assert!(guard.authorize(&scope).is_err());
+        scope.argument_digest = amf_contracts::sha256_digest(b"args");
+        guard.authorize(&scope).unwrap();
+        assert!(guard.authorize(&scope).is_err());
+        // Disconnect inside the independent guard. Custody must be checked
+        // again before consuming the grant, without holding the runtime lock.
+        struct Disconnect<'a>(&'a Mutex<Runtime>, WorkerSession<'a>);
+        impl DestinationGuard for Disconnect<'_> {
+            fn authorize(&self, _: &InvocationScope) -> Result<(), DispatchError> {
+                self.0.try_lock().unwrap().disconnect_worker(self.1).unwrap();
+                Ok(())
+            }
+        }
+        let fresh = mh_amf::LaboratoryGuard::memory();
+        fresh.insert(&mh_amf::grant_for(bound.clone())).unwrap();
+        let interrupted = workflow::WorkerDestination {
+            custody: &custody,
+            destination: &Disconnect(&runtime, s),
+            grants: &fresh,
+            open: &open,
+            invocation: invocation(),
+        };
+        assert!(interrupted.authorize(&scope).is_err());
+        fresh.authorize(&bound, 10).unwrap();
+        assert!(login(&[1; 16]).is_err());
+    }
+
     #[test]
     fn canonical_open_scope_binds_route_payload_and_reconnect() {
         use mh_anp::routing::OpenRoute;

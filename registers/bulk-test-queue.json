@@ -267,7 +267,7 @@
         "sh",
         "scripts/verify.sh"
       ],
-      "development": "V2 AMF grant scope now requires a live lease and unique placement. Seven local SDK worker checks passed, then focused AMF grant consumption and replay passed. Exact changed mh-workload and mh-contracts sources compiled with Rust 1.89.0 -D warnings on srv22075; 12 local tests passed including ownership, deadline, invalid lease, retry and replay. No remote execution claimed.",
+      "development": "AMF worker principal and destination adapters passed local credential, lease, payload, one-use and mid-authorization disconnect checks with a memory guard. Durable remote dispatch pending. V2 AMF grant scope now requires a live lease and unique placement. Seven local SDK worker checks passed, then focused AMF grant consumption and replay passed. Exact changed mh-workload and mh-contracts sources compiled with Rust 1.89.0 -D warnings on srv22075; 12 local tests passed including ownership, deadline, invalid lease, retry and replay. No remote execution claimed.",
       "status": "pending"
     },
     {
