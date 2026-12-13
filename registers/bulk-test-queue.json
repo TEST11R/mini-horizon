@@ -12,7 +12,7 @@
         "sh",
         "scripts/verify.sh"
       ],
-      "development": "Rust 1.89 locked mh-workload passed 14 local tests including targeted retry and renewal. Cross-host execution pending.",
+      "development": "Rust 1.89 locked mh-sdk and mh-workload passed 47 local tests including enrollment-bound claim, renewal, failure, retry, receipt, credential rotation and revocation. Cross-host execution pending.",
       "status": "pending"
     },
     {

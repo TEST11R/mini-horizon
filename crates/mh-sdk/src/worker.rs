@@ -1,0 +1,330 @@
+//! Scheduler placement only. The embedding supplies verified session identity,
+//! trusted receive time and current authorization. No execution permit is issued.
+use crate::Runtime;
+use mh_contracts::IdentityKind;
+use mh_workload::{JobId, Lease, WorkError, WorkerId, WorkerReport};
+use std::collections::BTreeSet;
+
+#[derive(Clone, Copy, Debug)]
+pub struct WorkerSession<'a> {
+    pub tenant: &'a str,
+    pub agent: &'a str,
+    pub credential: u64,
+    pub generation: u64,
+    pub now: u64,
+    pub authorized_until: u64,
+    pub availability_window: u64,
+}
+
+#[derive(Debug)]
+pub struct Placement {
+    reservation: mh_workload::Reservation,
+    tenant: String,
+    agent: String,
+    credential: u64,
+    capability: String,
+    deadline: u64,
+}
+
+impl Placement {
+    pub fn job(&self) -> JobId {
+        self.reservation.job()
+    }
+}
+
+impl Runtime {
+    fn check_worker(&self, s: WorkerSession<'_>, capability: &str) -> Result<(), WorkError> {
+        if s.now == 0
+            || s.now >= s.authorized_until
+            || s.generation == 0
+            || self.sessions.current() != s.generation
+            || s.credential == 0
+            || capability.is_empty()
+        {
+            return Err(WorkError::DestinationDenied);
+        }
+        let agent = self
+            .agents
+            .present(
+                s.agent,
+                s.credential,
+                s.now,
+                s.authorized_until,
+                s.availability_window,
+            )
+            .map_err(|_| WorkError::DestinationDenied)?;
+        if agent.kind != IdentityKind::Agent
+            || agent.tenant.as_str() != s.tenant
+            || agent.last_seen_unix == 0
+            || !agent.capabilities.contains(capability)
+        {
+            return Err(WorkError::DestinationDenied);
+        }
+        Ok(())
+    }
+
+    pub fn place_worker_job(
+        &mut self,
+        s: WorkerSession<'_>,
+        capability: &str,
+        priority: u8,
+        dependencies: BTreeSet<JobId>,
+        attempts: u32,
+    ) -> Result<Placement, WorkError> {
+        self.check_worker(s, capability)?;
+        let worker = WorkerId::parse(s.agent).map_err(|_| WorkError::DestinationDenied)?;
+        self.scheduler.register_worker(worker);
+        let reservation = self
+            .scheduler
+            .reserve_to(s.agent, priority, dependencies, attempts)?;
+        Ok(Placement {
+            reservation,
+            tenant: s.tenant.into(),
+            agent: s.agent.into(),
+            credential: s.credential,
+            capability: capability.into(),
+            deadline: s.authorized_until,
+        })
+    }
+
+    fn worker_report<'a>(
+        &self,
+        p: &Placement,
+        s: WorkerSession<'a>,
+    ) -> Result<WorkerReport<'a>, WorkError> {
+        if p.tenant != s.tenant || p.agent != s.agent || p.credential != s.credential {
+            return Err(WorkError::WorkerMismatch);
+        }
+        self.check_worker(s, &p.capability)?;
+        if s.now >= p.deadline {
+            return Err(WorkError::DestinationDenied);
+        }
+        Ok(WorkerReport {
+            worker: s.agent,
+            job: p.job(),
+            generation: s.generation,
+            now_unix: s.now,
+        })
+    }
+
+    pub fn fail_worker_job(
+        &mut self,
+        p: &Placement,
+        s: WorkerSession<'_>,
+    ) -> Result<mh_workload::JobState, WorkError> {
+        let report = self.worker_report(p, s)?;
+        self.scheduler.fail_reserved(&p.reservation, report)
+    }
+
+    /// Receipt admission still requires independent destination approval.
+    /// This method never starts an execution or grants a remote permit.
+    pub fn record_worker_result(
+        &mut self,
+        p: &Placement,
+        s: WorkerSession<'_>,
+        key: &str,
+        output: Vec<u8>,
+        destination_permit: bool,
+    ) -> Result<Vec<u8>, WorkError> {
+        let report = self.worker_report(p, s)?;
+        self.scheduler
+            .complete_reserved(&p.reservation, report, key, output, destination_permit)
+    }
+
+    pub fn claim_worker_job(
+        &mut self,
+        p: &Placement,
+        s: WorkerSession<'_>,
+        duration: u64,
+    ) -> Result<Lease, WorkError> {
+        self.worker_report(p, s)?;
+        if s.now
+            .checked_add(duration)
+            .is_none_or(|end| end > p.deadline.min(s.authorized_until))
+        {
+            return Err(WorkError::DestinationDenied);
+        }
+        self.scheduler
+            .claim_reserved(&p.reservation, s.agent, s.generation, s.now, duration)
+    }
+
+    /// Heartbeats are recorded separately after transport verification.
+    /// Renewal cannot refresh its own liveness or extend the original grant.
+    pub fn renew_worker_job(
+        &mut self,
+        p: &Placement,
+        s: WorkerSession<'_>,
+        duration: u64,
+    ) -> Result<Lease, WorkError> {
+        let report = self.worker_report(p, s)?;
+        self.scheduler.renew_reserved(
+            &p.reservation,
+            report,
+            duration,
+            p.deadline.min(s.authorized_until),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mh_agent::{Agent, AgentId};
+    use mh_contracts::{BoundedName, DeploymentMode};
+    fn fixture() -> (Runtime, WorkerSession<'static>) {
+        let mut r = Runtime::laboratory(DeploymentMode::Embedded);
+        r.sessions.admit(3).unwrap();
+        r.agents
+            .register(Agent {
+                id: AgentId::parse("east").unwrap(),
+                kind: IdentityKind::Agent,
+                tenant: BoundedName::parse("ship").unwrap(),
+                capabilities: BTreeSet::from(["read".into()]),
+                credential_version: 1,
+                revoked: false,
+                budget_remaining: 1,
+                last_seen_unix: 10,
+            })
+            .unwrap();
+        (
+            r,
+            WorkerSession {
+                tenant: "ship",
+                agent: "east",
+                credential: 1,
+                generation: 3,
+                now: 10,
+                authorized_until: 20,
+                availability_window: 2,
+            },
+        )
+    }
+    #[test]
+    fn placement_checks_scope_and_heartbeat() {
+        let (mut r, mut s) = fixture();
+        assert!(r
+            .place_worker_job(s, "write", 0, BTreeSet::new(), 1)
+            .is_err());
+        assert!(r
+            .place_worker_job(
+                WorkerSession {
+                    tenant: "other",
+                    ..s
+                },
+                "read",
+                0,
+                BTreeSet::new(),
+                1
+            )
+            .is_err());
+        let p = r
+            .place_worker_job(s, "read", 0, BTreeSet::new(), 1)
+            .unwrap();
+        assert_eq!(r.claim_worker_job(&p, s, 5).unwrap().job, p.job());
+        s.now = 14;
+        assert_eq!(
+            r.renew_worker_job(&p, s, 6),
+            Err(WorkError::DestinationDenied)
+        );
+        r.agents.record_heartbeat("ship", "east", 1, 14).unwrap();
+        s.authorized_until = 30;
+        assert_eq!(
+            r.renew_worker_job(&p, s, 7),
+            Err(WorkError::DestinationDenied)
+        );
+        assert_eq!(r.renew_worker_job(&p, s, 6).unwrap().until_unix, 20);
+        r.sessions.admit(4).unwrap();
+        assert!(r.renew_worker_job(&p, s, 6).is_err());
+        assert_eq!(
+            r.renew_worker_job(&p, WorkerSession { generation: 4, ..s }, 6),
+            Err(WorkError::StaleLease)
+        );
+    }
+    #[test]
+    fn reservation_is_local_and_cannot_be_claimed_as_generic_work() {
+        let (mut r, s) = fixture();
+        let (mut other, _) = fixture();
+        let p = r
+            .place_worker_job(s, "read", 1, BTreeSet::new(), 1)
+            .unwrap();
+        let q = other
+            .place_worker_job(s, "read", 1, BTreeSet::new(), 1)
+            .unwrap();
+        assert_eq!(p.job(), q.job());
+        assert_eq!(r.scheduler.claim("east", 3, 10, 5), Err(WorkError::Unknown));
+        assert_eq!(
+            r.claim_worker_job(&q, s, 5),
+            Err(WorkError::DestinationDenied)
+        );
+        assert_eq!(
+            r.claim_worker_job(&p, s, 11),
+            Err(WorkError::DestinationDenied)
+        );
+        r.claim_worker_job(&p, s, 5).unwrap();
+        assert!(r.renew_worker_job(&q, s, 6).is_err());
+        assert!(r
+            .scheduler
+            .renew(
+                WorkerReport {
+                    worker: "east",
+                    job: p.job(),
+                    generation: 3,
+                    now_unix: 10
+                },
+                6,
+                20
+            )
+            .is_err());
+    }
+    #[test]
+    fn reserved_reports_require_live_custody_and_permit() {
+        let (mut r, mut s) = fixture();
+        let p = r
+            .place_worker_job(s, "read", 0, BTreeSet::new(), 2)
+            .unwrap();
+        r.claim_worker_job(&p, s, 5).unwrap();
+        let report = r.worker_report(&p, s).unwrap();
+        assert_eq!(r.scheduler.fail(report), Err(WorkError::DestinationDenied));
+        assert_eq!(
+            r.scheduler.complete(report, "key", vec![], true),
+            Err(WorkError::DestinationDenied)
+        );
+        r.fail_worker_job(&p, s).unwrap();
+        r.sessions.admit(4).unwrap();
+        s.generation = 4;
+        r.claim_worker_job(&p, s, 5).unwrap();
+        assert_eq!(
+            r.record_worker_result(&p, s, "key", vec![1], false),
+            Err(WorkError::DestinationDenied)
+        );
+        assert_eq!(
+            r.record_worker_result(&p, s, "key", vec![1], true).unwrap(),
+            vec![1]
+        );
+        r.agents.revoke("east").unwrap();
+        assert!(r.record_worker_result(&p, s, "key", vec![1], true).is_err());
+    }
+    #[test]
+    fn rotation_and_revocation_fence_renewals() {
+        for rotate in [true, false] {
+            let (mut r, s) = fixture();
+            let p = r
+                .place_worker_job(s, "read", 0, BTreeSet::new(), 1)
+                .unwrap();
+            r.claim_worker_job(&p, s, 5).unwrap();
+            if rotate {
+                r.agents.rotate("east").unwrap();
+                assert_eq!(
+                    r.renew_worker_job(&p, WorkerSession { credential: 2, ..s }, 6),
+                    Err(WorkError::WorkerMismatch)
+                );
+            } else {
+                r.agents.revoke("east").unwrap();
+            }
+            assert_eq!(
+                r.renew_worker_job(&p, s, 6),
+                Err(WorkError::DestinationDenied)
+            );
+        }
+    }
+}

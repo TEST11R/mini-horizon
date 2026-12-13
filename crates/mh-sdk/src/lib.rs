@@ -9,6 +9,7 @@ pub mod mcp_connectors;
 pub mod mcp_dispatch;
 pub mod mcp_gateway;
 pub mod mcp_local;
+pub mod worker;
 
 use mcp_connectors::ConnectorDirectory;
 use mh_agent::AgentDirectory;

@@ -116,11 +116,25 @@ impl PartialOrd for Ranked {
     }
 }
 
+/// Process-local reservation. Numeric job IDs can collide across schedulers.
+#[derive(Debug)]
+pub struct Reservation {
+    job: JobId,
+    token: std::sync::Arc<()>,
+}
+
+impl Reservation {
+    pub fn job(&self) -> JobId {
+        self.job
+    }
+}
+
 #[derive(Debug)]
 pub struct Scheduler {
     jobs: BTreeMap<JobId, Job>,
     queue: BinaryHeap<Ranked>,
     leases: BTreeMap<JobId, ActiveLease>,
+    reservations: BTreeMap<JobId, std::sync::Arc<()>>,
     destinations: BTreeMap<JobId, WorkerId>,
     last_generation: BTreeMap<JobId, u64>,
     results: BTreeMap<String, StoredResult>,
@@ -137,6 +151,7 @@ impl Scheduler {
             jobs: BTreeMap::new(),
             queue: BinaryHeap::new(),
             leases: BTreeMap::new(),
+            reservations: BTreeMap::new(),
             destinations: BTreeMap::new(),
             last_generation: BTreeMap::new(),
             results: BTreeMap::new(),
@@ -206,9 +221,60 @@ impl Scheduler {
         Ok(job)
     }
 
+    pub fn reserve_to(
+        &mut self,
+        worker: &str,
+        priority: u8,
+        deps: BTreeSet<JobId>,
+        attempts: u32,
+    ) -> Result<Reservation, WorkError> {
+        let job = self.submit_to(worker, priority, deps, attempts)?;
+        let token = std::sync::Arc::new(());
+        self.reservations.insert(job, token.clone());
+        Ok(Reservation { job, token })
+    }
+
+    fn check_reservation(&self, reservation: &Reservation) -> Result<(), WorkError> {
+        if self
+            .reservations
+            .get(&reservation.job)
+            .is_some_and(|t| std::sync::Arc::ptr_eq(t, &reservation.token))
+        {
+            Ok(())
+        } else {
+            Err(WorkError::DestinationDenied)
+        }
+    }
+
+    pub fn renew_reserved(
+        &mut self,
+        reservation: &Reservation,
+        report: WorkerReport<'_>,
+        duration: u64,
+        authorized_until: u64,
+    ) -> Result<Lease, WorkError> {
+        self.check_reservation(reservation)?;
+        if report.job != reservation.job {
+            return Err(WorkError::DestinationDenied);
+        }
+        self.renew_checked(report, duration, authorized_until)
+    }
+
     /// Extend only a live lease. Both duration and current authority deadline
     /// come from the scheduler's trusted admission policy, never the worker.
     pub fn renew(
+        &mut self,
+        report: WorkerReport<'_>,
+        duration: u64,
+        authorized_until: u64,
+    ) -> Result<Lease, WorkError> {
+        if self.reservations.contains_key(&report.job) {
+            return Err(WorkError::DestinationDenied);
+        }
+        self.renew_checked(report, duration, authorized_until)
+    }
+
+    fn renew_checked(
         &mut self,
         report: WorkerReport<'_>,
         duration: u64,
@@ -242,6 +308,35 @@ impl Scheduler {
         now_unix: u64,
         lease_secs: u64,
     ) -> Result<Lease, WorkError> {
+        self.claim_matching(worker, generation, now_unix, lease_secs, None)
+    }
+
+    pub fn claim_reserved(
+        &mut self,
+        reservation: &Reservation,
+        worker: &str,
+        generation: u64,
+        now_unix: u64,
+        lease_secs: u64,
+    ) -> Result<Lease, WorkError> {
+        self.check_reservation(reservation)?;
+        self.claim_matching(
+            worker,
+            generation,
+            now_unix,
+            lease_secs,
+            Some(reservation.job),
+        )
+    }
+
+    fn claim_matching(
+        &mut self,
+        worker: &str,
+        generation: u64,
+        now_unix: u64,
+        lease_secs: u64,
+        reserved: Option<JobId>,
+    ) -> Result<Lease, WorkError> {
         if !self.workers.contains_key(worker) {
             return Err(WorkError::Unknown);
         }
@@ -264,6 +359,13 @@ impl Scheduler {
                 .get(&ranked.id)
                 .is_some_and(|job| job.state == JobState::Ready)
             {
+                continue;
+            }
+            if match reserved {
+                Some(id) => id != ranked.id,
+                None => self.reservations.contains_key(&ranked.id),
+            } {
+                deferred.push(ranked);
                 continue;
             }
             if self
@@ -314,6 +416,34 @@ impl Scheduler {
     }
 
     pub fn complete(
+        &mut self,
+        report: WorkerReport<'_>,
+        idempotency_key: &str,
+        output: Vec<u8>,
+        destination_permit: bool,
+    ) -> Result<Vec<u8>, WorkError> {
+        if self.reservations.contains_key(&report.job) {
+            return Err(WorkError::DestinationDenied);
+        }
+        self.complete_checked(report, idempotency_key, output, destination_permit)
+    }
+
+    pub fn complete_reserved(
+        &mut self,
+        reservation: &Reservation,
+        report: WorkerReport<'_>,
+        idempotency_key: &str,
+        output: Vec<u8>,
+        destination_permit: bool,
+    ) -> Result<Vec<u8>, WorkError> {
+        self.check_reservation(reservation)?;
+        if report.job != reservation.job {
+            return Err(WorkError::DestinationDenied);
+        }
+        self.complete_checked(report, idempotency_key, output, destination_permit)
+    }
+
+    fn complete_checked(
         &mut self,
         report: WorkerReport<'_>,
         idempotency_key: &str,
@@ -381,6 +511,25 @@ impl Scheduler {
     }
 
     pub fn fail(&mut self, report: WorkerReport<'_>) -> Result<JobState, WorkError> {
+        if self.reservations.contains_key(&report.job) {
+            return Err(WorkError::DestinationDenied);
+        }
+        self.fail_checked(report)
+    }
+
+    pub fn fail_reserved(
+        &mut self,
+        reservation: &Reservation,
+        report: WorkerReport<'_>,
+    ) -> Result<JobState, WorkError> {
+        self.check_reservation(reservation)?;
+        if report.job != reservation.job {
+            return Err(WorkError::DestinationDenied);
+        }
+        self.fail_checked(report)
+    }
+
+    fn fail_checked(&mut self, report: WorkerReport<'_>) -> Result<JobState, WorkError> {
         self.check_report(report)?;
         self.fail_lease(report.job)
     }
