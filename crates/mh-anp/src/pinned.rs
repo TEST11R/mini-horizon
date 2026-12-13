@@ -27,6 +27,18 @@ pub fn bind_control<P: KeyProvider + Send + Sync + 'static>(
     })
 }
 
+/// Accept only through the upstream pinned handshake. Remain closed even
+/// if an embedding supplies a draft endpoint obtained outside this adapter.
+pub async fn accept_routed<P: KeyProvider + Send + Sync + 'static>(
+    endpoint: &DraftPinnedEndpoint<P>,
+) -> Result<crate::routing::RoutedControl, TransportError> {
+    reviewed(|| Ok(()))?;
+    endpoint
+        .accept()
+        .await
+        .map(crate::routing::RoutedControl::new)
+}
+
 /// Reuse the same bound endpoint and peer pin across control reconnects.
 /// Each successful dial performs the upstream identity and Ready exchange again.
 pub struct ConfiguredControlDialer<P> {
@@ -59,6 +71,18 @@ impl<P: KeyProvider + Send + Sync + 'static> ConfiguredControlDialer<P> {
 
     pub async fn connect(&self) -> Result<DraftControl<QuicChannel>, TransportError> {
         self.endpoint.connect(self.peer, &self.server_name).await
+    }
+
+    /// Start a new routed control owner without carrying any outstanding
+    /// requests over from a prior connection.
+    pub async fn reconnect_routed(
+        &self,
+        budget: Duration,
+        jitter_unit: u16,
+    ) -> Result<crate::routing::RoutedControl, TransportError> {
+        self.reconnect(budget, jitter_unit)
+            .await
+            .map(crate::routing::RoutedControl::new)
     }
 
     /// Reconnect a lost control channel within the caller's time budget.

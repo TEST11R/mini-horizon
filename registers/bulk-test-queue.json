@@ -12,7 +12,7 @@
         "sh",
         "scripts/verify.sh"
       ],
-      "development": "Rust 1.89 locked mh-sdk and mh-workload passed 47 local tests including enrollment-bound claim, renewal, failure, retry, receipt, credential rotation and revocation. Six focused worker tests passed after per-agent reconnect fencing, including delayed callbacks from an old control epoch. Cross-host execution pending.",
+      "development": "Rust 1.89 locked mh-sdk and mh-workload passed 47 local tests including enrollment-bound claim, renewal, failure, retry, receipt, credential rotation and revocation. Six focused worker tests passed after per-agent reconnect fencing, including delayed callbacks from an old control epoch. ANP de26dfa control correlation and AMF scope binding passed 43 local adapter and SDK tests. Cross-host execution pending.",
       "status": "pending"
     },
     {

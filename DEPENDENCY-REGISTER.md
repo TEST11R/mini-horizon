@@ -16,7 +16,7 @@ No advisory database scan is claimed.
 | Dependency | Source | Role | Crypto | Native code | Status |
 | --- | --- | --- | --- | --- | --- |
 | `amf-contracts` `amf-guard` `amf-storage` `amf-core` | git `TEST11R/arcum-amf` rev `887d72711da3967452a97adaa844ce6a74e16eac` | Authorization, catalogue, stream contract, SSDB client via AMF | AMF core uses `ed25519-dalek` and `sha2`. This checkpoint's tests do not call the signing path. | `libssdb` client feature uses `rustix` | Adopted as a library. Not vendored. |
-| `anp-core` | git `TEST11R/arcum-protocol-build` rev `55ee28ca5fd86043597c435e3f8d1b4ceb2bfdf7` | Draft framing, pre-auth negotiation, construction-2 pin, suite denylist, and the release-gate constant. No transport is called. | Upstream `aws-lc-rs` | aws-lc C/assembly | Linked. `ANP_READY` is false. |
+| `anp-core` | git `TEST11R/arcum-protocol-build` rev `de26dfab48784ee5827a1c1ac3d9adc83db0762e` | Draft framing, pre-auth negotiation, construction-2 pin, suite denylist, and the release-gate constant. No transport is called. | Upstream `aws-lc-rs` | aws-lc C/assembly | Linked. `ANP_READY` is false. |
 | `anp-transport-quic` | Same exact Git revision as `anp-core` | Configured control transport and locked compatibility test alongside AMF | rustls with aws-lc-rs | aws-lc C/assembly | Both upstream gates must pass before socket creation. |
 | `tokio` 1 | crates.io | Laboratory TCP and test runtime | None | No | Adopted |
 | `serde` `serde_json` | crates.io | Acceptance-register test only (`horizon-central` dev-dependency) | None | No | Dev only |

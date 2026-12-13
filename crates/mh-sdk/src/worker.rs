@@ -29,6 +29,16 @@ pub struct Placement {
     deadline: u64,
 }
 
+/// Trusted invocation context from the embedding, separate from the
+/// peer-supplied Open. No addresses or authorization keys come from the frame.
+pub struct WorkerInvocation<'a> {
+    pub caller: &'a str,
+    pub service: &'a str,
+    pub nonce: [u8; 16],
+    pub policy_revision: u64,
+    pub payload: &'a [u8],
+}
+
 impl Placement {
     pub fn job(&self) -> JobId {
         self.reservation.job()
@@ -221,6 +231,49 @@ impl Runtime {
         })
     }
 
+    /// Bind AMF's canonical argument digest to the exact ANP request, current
+    /// connection generations and application bytes. The returned scope is
+    /// only an input to Guard. It confers no destination or ZERO permit.
+    pub fn worker_invocation_scope(
+        &self,
+        p: &Placement,
+        s: WorkerSession<'_>,
+        open: &mh_anp::routing::Frame,
+        invocation: WorkerInvocation<'_>,
+    ) -> Result<amf_contracts::InvocationScope, WorkError> {
+        self.worker_report(p, s)?;
+        let route = open
+            .open_route()
+            .map_err(|_| WorkError::DestinationDenied)?;
+        if route.service != invocation.service
+            || route.operation != p.capability
+            || route.destination != s.agent
+        {
+            return Err(WorkError::DestinationDenied);
+        }
+        let mut transcript = b"mh/anp/worker-invocation/v1\0".to_vec();
+        for number in [s.control_generation, s.generation, s.credential] {
+            transcript.extend(number.to_be_bytes());
+        }
+        // The Open has a canonical length prefix. Hash the application bytes
+        // separately to keep the additional memory bounded.
+        transcript.extend(open.as_bytes());
+        transcript.extend(amf_contracts::sha256_digest(invocation.payload).as_bytes());
+        let scope = mh_amf::invocation(
+            s.tenant,
+            invocation.caller,
+            invocation.service,
+            &p.capability,
+            &transcript,
+            p.deadline.min(s.authorized_until),
+            invocation.nonce,
+            invocation.policy_revision,
+        )
+        .map_err(|_| WorkError::DestinationDenied)?;
+        scope.validate().map_err(|_| WorkError::DestinationDenied)?;
+        Ok(scope)
+    }
+
     pub fn fail_worker_job(
         &mut self,
         p: &Placement,
@@ -313,6 +366,81 @@ mod tests {
         r.connect_worker(s).unwrap();
         (r, s)
     }
+    #[test]
+    fn canonical_open_scope_binds_route_payload_and_reconnect() {
+        use mh_anp::routing::OpenRoute;
+        let (mut r, s) = fixture();
+        let p = r
+            .place_worker_job(s, "read", 0, BTreeSet::new(), 2)
+            .unwrap();
+        let route = OpenRoute {
+            service: "inventory",
+            operation: "read",
+            destination: "east",
+            capability: b"cap-a",
+        };
+        let context = |payload| WorkerInvocation {
+            caller: "operator",
+            service: "inventory",
+            nonce: [2; 16],
+            policy_revision: 1,
+            payload,
+        };
+        for bad in [
+            OpenRoute {
+                destination: "west",
+                ..route
+            },
+            OpenRoute {
+                service: "other",
+                ..route
+            },
+            OpenRoute {
+                operation: "write",
+                ..route
+            },
+        ] {
+            assert!(r
+                .worker_invocation_scope(&p, s, &bad.frame(1).unwrap(), context(b"args"))
+                .is_err());
+        }
+        let open = route.frame(1).unwrap();
+        let scope = r
+            .worker_invocation_scope(&p, s, &open, context(b"args"))
+            .unwrap();
+        let guard = mh_amf::LaboratoryGuard::memory();
+        guard.insert(&mh_amf::grant_for(scope.clone())).unwrap();
+        let changed = OpenRoute {
+            capability: b"cap-b",
+            ..route
+        }
+        .frame(1)
+        .unwrap();
+        for other in [
+            r.worker_invocation_scope(&p, s, &changed, context(b"args"))
+                .unwrap(),
+            r.worker_invocation_scope(&p, s, &open, context(b"changed"))
+                .unwrap(),
+            r.worker_invocation_scope(&p, s, &route.frame(2).unwrap(), context(b"args"))
+                .unwrap(),
+        ] {
+            assert_ne!(scope.argument_digest, other.argument_digest);
+            assert!(guard.authorize(&other, 10).is_err());
+        }
+        guard.authorize(&scope, 10).unwrap();
+        assert!(guard.authorize(&scope, 10).is_err());
+        let next = WorkerSession { generation: 4, ..s };
+        r.connect_worker(next).unwrap();
+        assert!(r
+            .worker_invocation_scope(&p, s, &open, context(b"args"))
+            .is_err());
+        let replacement = r
+            .worker_invocation_scope(&p, next, &open, context(b"args"))
+            .unwrap();
+        assert_ne!(scope.argument_digest, replacement.argument_digest);
+        assert!(!r.local_execution_permit());
+    }
+
     #[test]
     fn reconnect_is_per_agent_and_control_rollover_fences_both() {
         let (mut r, east) = fixture();
