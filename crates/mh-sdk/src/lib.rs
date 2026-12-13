@@ -131,6 +131,46 @@ impl Runtime {
             .map_err(|_| mh_anp::TransportError::Policy)
     }
 
+    /// Send a completed, locally collected result over an already authenticated
+    /// application session. The empty request and exact route are locally approved.
+    /// This is result delivery only; it does not authorize guest launch.
+    #[cfg(target_os = "linux")]
+    pub async fn deliver_application_report(
+        &self,
+        session: &mut mh_anp::ApplicationServerSession,
+        supervisor: &mut mh_zero::supervisor::GuestSupervisor,
+        job: mh_zero::supervisor::GuestJobId,
+        destination: String,
+        report_id: [u8; 16],
+        lifetime: std::time::Duration,
+    ) -> Result<(), mh_anp::TransportError> {
+        let route = mh_anp::ApplicationRoute::new("minihorizon".into(), "guest-report".into(), destination, report_id)?;
+        let report = supervisor.collect(job)
+            .map_err(|_| mh_anp::TransportError::Io)?
+            .ok_or(mh_anp::TransportError::Policy)?;
+        let bytes = report.encode().map_err(|_| mh_anp::TransportError::Policy)?;
+        let grant = mh_anp::ApplicationGrant::new(route, Vec::new(), bytes, lifetime)?;
+        session.serve_next(grant).await?;
+        Ok(())
+    }
+
+    /// Receive and validate a result before acknowledging the application stream.
+    #[cfg(target_os = "linux")]
+    pub async fn fetch_application_report(
+        &self,
+        session: &mut mh_anp::ApplicationClientSession,
+        destination: String,
+        report_id: [u8; 16],
+    ) -> Result<mh_zero::conventional::GuestReport, mh_anp::TransportError> {
+        let route = mh_anp::ApplicationRoute::new("minihorizon".into(), "guest-report".into(), destination, report_id)?;
+        let bytes = session.exchange(&route, &[], |payload| {
+            mh_zero::conventional::GuestReport::validate_encoded(payload)
+                .map_err(|_| mh_anp::TransportError::Policy)
+        }).await?;
+        mh_zero::conventional::GuestReport::decode(&bytes)
+            .map_err(|_| mh_anp::TransportError::Policy)
+    }
+
     pub fn attach_terminal(&self) -> Result<(), mh_product::ProductError> {
         let _ = self;
         mh_product::attach(Product::TerminalV4, false)

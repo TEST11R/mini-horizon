@@ -1,9 +1,10 @@
 //! Boundary to canonical ANP. This crate does not vendor or replace it.
 //!
-//! Inspected and linked revision `e83e2c2417b6b89bd9977cb7d2f873e46bc6a235`.
+//! Inspected and linked revision `f841efb6be2f3782c0f498542e1f066afd47c973`.
 //! `anp_core::release_gate::ReleaseGate::ANP_READY` is read from that crate.
 //! It is false. Configured transport and production application streams remain closed.
-//! The separate local report profile can deliver one explicitly granted result.
+//! Explicit draft application sessions support bounded, locally authorized data exchanges.
+//! The separate report profile remains compatible; production effects remain closed.
 //! The explicit loopback draft adapter links the real canonical QUIC owner;
 //! its authenticated control exchange is not a reviewed production session.
 
@@ -15,7 +16,10 @@ pub mod exchange;
 
 // Direct use of the linked canonical adapter, not a second transport.
 pub use anp_core::{local::keys::KeyProvider, transport::TransportError};
-pub use anp_transport_quic::{LabReportClient, LabReportServer, ReportGrant, MAX_REPORT_BYTES};
+pub use anp_transport_quic::{LabReportClient, LabReportServer, ReportGrant, MAX_REPORT_BYTES,
+    ApplicationClient, ApplicationServer, ApplicationClientSession, ApplicationServerSession,
+    ApplicationGrant, ApplicationRoute, ApplicationStreamGrant, ApplicationStream,
+    ApplicationSend, ApplicationReceive, MAX_APPLICATION_BYTES, MAX_APPLICATION_CHUNK};
 
 pub use draft::{
     accept_unreviewed_proof, denied_primary_suite_is_rejected, exchange_until_unreviewed_proof,
@@ -23,7 +27,7 @@ pub use draft::{
 };
 
 pub const ANP_REPOSITORY: &str = "https://github.com/TEST11R/arcum-protocol-build";
-pub const ANP_COMMIT: &str = "e83e2c2417b6b89bd9977cb7d2f873e46bc6a235";
+pub const ANP_COMMIT: &str = "f841efb6be2f3782c0f498542e1f066afd47c973";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AnpBinding {

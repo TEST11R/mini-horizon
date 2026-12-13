@@ -245,3 +245,8 @@ See `SOURCE-PROVENANCE.md` and `checkpoints/LATEST.md`.
 ## Required next capability: multi-MCP connectors (M14)
 
 The owner requires a reusable AMF-backed connector manager, not a single MCP connection. It must support simultaneous independent inbound clients and user-registered outbound MCP servers, dynamic discovery with explicit tool authorization, per-connector credential and session lifecycle, and tenant/application isolation. See M14 in [milestones](registers/milestones.json) for acceptance criteria. CP-009 runs the in-process regressions. It does not close the two-host, ANP, ZERO, or engine gates.
+
+
+### Explicit ANP application report transport
+
+The linked ANP revision now exposes its bounded draft application sessions through the existing `mh-anp` boundary. The SDK supports result delivery and validation on an already authenticated session. `horizon-peer application-report-serve` and `application-report-fetch` use the same arguments as their configured report counterparts, with the separate application ALPN. Only locally selected, encoded guest reports are served, with an exact empty request and independent pins. Existing report commands remain unchanged. This is not a production execution permit; release gates remain closed. Native build and cross-host operation of this revision are not yet verified.

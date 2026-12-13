@@ -21,7 +21,7 @@ async fn main() -> ExitCode {
     match args.next().as_deref() {
         #[cfg(target_os = "linux")]
         Some(command @ ("report-serve" | "report-fetch" | "report-serve-configured"
-            | "report-fetch-configured" | "guest-run-serve")) => {
+            | "report-fetch-configured" | "guest-run-serve" | "application-report-serve" | "application-report-fetch")) => {
             match report_command(command, args.collect()).await {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(error) => {
@@ -88,6 +88,8 @@ async fn main() -> ExitCode {
                  report-fetch PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID SERVER_NAME [--output PRIVATE_FILE]\n\
                  report-serve-configured LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID REPORT_FILE\n\
                  report-fetch-configured LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID SERVER_NAME [--output PRIVATE_FILE]\n\
+                 application-report-serve LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID REPORT_FILE\n\
+                 application-report-fetch LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID SERVER_NAME [--output PRIVATE_FILE]\n\
                  guest-run-serve LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID QEMU KERNEL INITRAMFS MEMORY_MIB MAX_SECONDS\n\
                  Configured commands require exact locally supplied socket and peer pins.\n\
                  Guest execution is started by the local operator, never the network.\n\
@@ -115,6 +117,7 @@ async fn report_command(
     use mh_anp::{
         pinned::{DraftIdentity, TlsCredentials},
         LabReportClient, LabReportServer, ReportGrant, TransportError, MAX_REPORT_BYTES,
+        ApplicationClient, ApplicationServer, ApplicationGrant, ApplicationRoute,
     };
     use mh_zero::{
         conventional::{Guest, GuestReport},
@@ -122,9 +125,10 @@ async fn report_command(
     };
     use std::{io::IsTerminal, net::SocketAddr, path::Path, time::Duration};
 
-    let configured = matches!(command, "report-serve-configured" | "report-fetch-configured" | "guest-run-serve");
+    let application = matches!(command, "application-report-serve" | "application-report-fetch");
+    let configured = application || matches!(command, "report-serve-configured" | "report-fetch-configured" | "guest-run-serve");
     let run_guest = command == "guest-run-serve";
-    let serving = matches!(command, "report-serve" | "report-serve-configured" | "guest-run-serve");
+    let serving = matches!(command, "report-serve" | "report-serve-configured" | "guest-run-serve" | "application-report-serve");
     let expected = if run_guest { 11 } else if configured { 7 } else { 6 };
     let save = !serving && args.len() == expected + 2 && args[expected] == "--output";
     if (!save && args.len() != expected) || files::uid() == 0 || io::stdin().is_terminal() {
@@ -159,6 +163,41 @@ async fn report_command(
             entry(pin, peer),
         ]).map_err(|_| TransportError::Configuration)
     }).transpose()?;
+    if application {
+        let peers = peers.as_ref().ok_or(TransportError::Configuration)?;
+        let peer = peer.ok_or(TransportError::Configuration)?;
+        let route = ApplicationRoute::new("minihorizon".into(), "guest-report".into(), destination.clone(), id)?;
+        if serving {
+            let source = Path::new(&args[5 + offset]);
+            let parent = files::open_private_dir(source.parent().ok_or(TransportError::Configuration)?)
+                .map_err(|_| TransportError::Policy)?;
+            let name = source.file_name().and_then(|s| s.to_str()).ok_or(TransportError::Configuration)?;
+            let bytes = files::read_private(&parent, name, MAX_REPORT_BYTES).map_err(|_| TransportError::Policy)?;
+            GuestReport::validate_encoded(&bytes).map_err(|_| TransportError::Policy)?;
+            let server = ApplicationServer::bind_configured(peers, local_or_peer, peer, tls, identity, *pin.as_bytes())?;
+            let grant = ApplicationGrant::new(route, Vec::new(), bytes, Duration::from_secs(120))?;
+            eprintln!("application report endpoint listening {}", server.local_addr()?);
+            return tokio::time::timeout(Duration::from_secs(120), async {
+                let mut session = server.accept().await?;
+                session.serve_next(grant).await?;
+                session.wait_for_peer_close().await
+            }).await.map_err(|_| TransportError::Timeout)?;
+        }
+        let destination_file = if save {
+            Some(report_file::Output::prepare(Path::new(&args[expected + 1]))?)
+        } else { None };
+        let client = ApplicationClient::configured(peers, local_or_peer, peer,
+            args[5 + offset].clone(), tls, identity, *pin.as_bytes())?;
+        let mut session = client.connect().await?;
+        let bytes = session.exchange(&route, &[], |payload| {
+            GuestReport::validate_encoded(payload).map_err(|_| TransportError::Policy)
+        }).await?;
+        session.close();
+        client.drain().await;
+        if let Some(file) = destination_file { return file.publish(&bytes); }
+        let mut output = io::stdout().lock();
+        return output.write_all(&bytes).and_then(|_| output.flush()).map_err(|_| TransportError::Io);
+    }
     if serving {
         let server = match (&peers, peer) {
             (Some(peers), Some(peer)) => LabReportServer::bind_configured(
