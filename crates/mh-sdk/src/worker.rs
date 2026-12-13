@@ -22,6 +22,8 @@ pub struct WorkerSession<'a> {
 #[derive(Debug)]
 pub struct Placement {
     reservation: mh_workload::Reservation,
+    // Numeric job IDs may be reused by another scheduler or after a restart.
+    placement_id: [u8; 32],
     tenant: String,
     agent: String,
     credential: u64,
@@ -197,11 +199,14 @@ impl Runtime {
     ) -> Result<Placement, WorkError> {
         self.check_worker(s, capability)?;
         let worker = WorkerId::parse(s.agent).map_err(|_| WorkError::DestinationDenied)?;
+        let mut placement_id = [0; 32];
+        getrandom::fill(&mut placement_id).map_err(|_| WorkError::DestinationDenied)?;
         self.scheduler.register_worker(worker);
         let reservation = self
             .scheduler
             .reserve_to(s.agent, priority, dependencies, attempts)?;
         Ok(Placement {
+            placement_id,
             reservation,
             tenant: s.tenant.into(),
             agent: s.agent.into(),
@@ -241,7 +246,8 @@ impl Runtime {
         open: &mh_anp::routing::Frame,
         invocation: WorkerInvocation<'_>,
     ) -> Result<amf_contracts::InvocationScope, WorkError> {
-        self.worker_report(p, s)?;
+        let report = self.worker_report(p, s)?;
+        let lease = self.scheduler.active_reserved(&p.reservation, report)?;
         let route = open
             .open_route()
             .map_err(|_| WorkError::DestinationDenied)?;
@@ -251,8 +257,14 @@ impl Runtime {
         {
             return Err(WorkError::DestinationDenied);
         }
-        let mut transcript = b"mh/anp/worker-invocation/v1\0".to_vec();
-        for number in [s.control_generation, s.generation, s.credential] {
+        let mut transcript = b"mh/anp/worker-invocation/v2\0".to_vec();
+        transcript.extend(p.placement_id);
+        for number in [
+            s.control_generation,
+            s.generation,
+            s.credential,
+            lease.until_unix,
+        ] {
             transcript.extend(number.to_be_bytes());
         }
         // The Open has a canonical length prefix. Hash the application bytes
@@ -265,13 +277,30 @@ impl Runtime {
             invocation.service,
             &p.capability,
             &transcript,
-            p.deadline.min(s.authorized_until),
+            p.deadline.min(s.authorized_until).min(lease.until_unix),
             invocation.nonce,
             invocation.policy_revision,
         )
         .map_err(|_| WorkError::DestinationDenied)?;
         scope.validate().map_err(|_| WorkError::DestinationDenied)?;
         Ok(scope)
+    }
+
+    /// Rebuild the scope from current custody at AMF admission. Never
+    /// consume a caller-supplied cached scope after a disconnect or renewal.
+    /// This consumes the grant only. ZERO and destination checks remain separate.
+    pub fn consume_worker_grant(
+        &self,
+        guard: &mh_amf::LaboratoryGuard,
+        placement: &Placement,
+        session: WorkerSession<'_>,
+        open: &mh_anp::routing::Frame,
+        invocation: WorkerInvocation<'_>,
+    ) -> Result<(), WorkError> {
+        let scope = self.worker_invocation_scope(placement, session, open, invocation)?;
+        guard
+            .authorize(&scope, session.now)
+            .map_err(|_| WorkError::DestinationDenied)
     }
 
     pub fn fail_worker_job(
@@ -386,6 +415,12 @@ mod tests {
             policy_revision: 1,
             payload,
         };
+        let open = route.frame(1).unwrap();
+        assert!(matches!(
+            r.worker_invocation_scope(&p, s, &open, context(b"args")),
+            Err(WorkError::StaleLease)
+        ));
+        r.claim_worker_job(&p, s, 2).unwrap();
         for bad in [
             OpenRoute {
                 destination: "west",
@@ -404,10 +439,22 @@ mod tests {
                 .worker_invocation_scope(&p, s, &bad.frame(1).unwrap(), context(b"args"))
                 .is_err());
         }
-        let open = route.frame(1).unwrap();
         let scope = r
             .worker_invocation_scope(&p, s, &open, context(b"args"))
             .unwrap();
+        assert_eq!(scope.expires_at_unix, 12);
+        let sibling = r
+            .place_worker_job(s, "read", 0, BTreeSet::new(), 1)
+            .unwrap();
+        r.claim_worker_job(&sibling, s, 2).unwrap();
+        let sibling_scope = r
+            .worker_invocation_scope(&sibling, s, &open, context(b"args"))
+            .unwrap();
+        assert_ne!(scope.argument_digest, sibling_scope.argument_digest);
+        r.scheduler.cancel(sibling.job()).unwrap();
+        assert!(r
+            .worker_invocation_scope(&sibling, s, &open, context(b"args"))
+            .is_err());
         let guard = mh_amf::LaboratoryGuard::memory();
         guard.insert(&mh_amf::grant_for(scope.clone())).unwrap();
         let changed = OpenRoute {
@@ -427,13 +474,23 @@ mod tests {
             assert_ne!(scope.argument_digest, other.argument_digest);
             assert!(guard.authorize(&other, 10).is_err());
         }
-        guard.authorize(&scope, 10).unwrap();
-        assert!(guard.authorize(&scope, 10).is_err());
+        r.consume_worker_grant(&guard, &p, s, &open, context(b"args"))
+            .unwrap();
+        assert!(r
+            .consume_worker_grant(&guard, &p, s, &open, context(b"args"))
+            .is_err());
         let next = WorkerSession { generation: 4, ..s };
         r.connect_worker(next).unwrap();
         assert!(r
             .worker_invocation_scope(&p, s, &open, context(b"args"))
             .is_err());
+        assert!(r
+            .worker_invocation_scope(&p, next, &open, context(b"args"))
+            .is_err());
+        let next = WorkerSession { now: 12, ..next };
+        r.worker_heartbeat(WorkerSession { now: 11, ..next })
+            .unwrap();
+        r.claim_worker_job(&p, next, 2).unwrap();
         let replacement = r
             .worker_invocation_scope(&p, next, &open, context(b"args"))
             .unwrap();

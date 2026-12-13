@@ -246,6 +246,24 @@ impl Scheduler {
         }
     }
 
+    /// Inspect only the current lease of this scheduler's exact reservation.
+    /// Does not renew, claim, release, or confer execution authority.
+    pub fn active_reserved(
+        &self,
+        reservation: &Reservation,
+        report: WorkerReport<'_>,
+    ) -> Result<Lease, WorkError> {
+        self.check_reservation(reservation)?;
+        if report.job != reservation.job {
+            return Err(WorkError::DestinationDenied);
+        }
+        self.check_report(report)?;
+        self.leases
+            .get(&report.job)
+            .map(|active| active.lease)
+            .ok_or(WorkError::StaleLease)
+    }
+
     pub fn renew_reserved(
         &mut self,
         reservation: &Reservation,

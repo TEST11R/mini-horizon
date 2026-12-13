@@ -70,6 +70,7 @@ amf-core = { git = "https://github.com/TEST11R/arcum-amf", rev = "887d72711da396
 tokio = { version = "1", default-features = false, features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+getrandom = "=0.3.4"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
