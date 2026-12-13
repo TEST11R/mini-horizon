@@ -62,6 +62,8 @@ pub enum WorkError {
     IdempotencyConflict,
     Cancelled,
     DestinationDenied,
+    InvalidLease,
+    WorkerMismatch,
     RemoteUnqualified,
     Quota,
 }
@@ -70,7 +72,26 @@ pub enum WorkError {
 struct StoredResult {
     job: JobId,
     generation: u64,
+    worker: String,
     output: Vec<u8>,
+}
+
+#[derive(Clone, Debug)]
+struct ActiveLease {
+    lease: Lease,
+    worker: String,
+    issued_at_unix: u64,
+}
+
+/// Local scheduler report context. The embedding must supply a verified
+/// worker identity and its own trusted receive time, not wire-supplied claims.
+/// This is placement custody, not a destination authorization or transport.
+#[derive(Clone, Copy, Debug)]
+pub struct WorkerReport<'a> {
+    pub worker: &'a str,
+    pub job: JobId,
+    pub generation: u64,
+    pub now_unix: u64,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -99,7 +120,7 @@ impl PartialOrd for Ranked {
 pub struct Scheduler {
     jobs: BTreeMap<JobId, Job>,
     queue: BinaryHeap<Ranked>,
-    leases: BTreeMap<JobId, Lease>,
+    leases: BTreeMap<JobId, ActiveLease>,
     last_generation: BTreeMap<JobId, u64>,
     results: BTreeMap<String, StoredResult>,
     workers: BTreeMap<String, WorkerId>,
@@ -174,6 +195,10 @@ impl Scheduler {
         if !self.workers.contains_key(worker) {
             return Err(WorkError::Unknown);
         }
+        let until_unix = now_unix
+            .checked_add(lease_secs)
+            .filter(|_| generation != 0 && now_unix != 0 && lease_secs != 0)
+            .ok_or(WorkError::InvalidLease)?;
         self.release_expired(now_unix);
         if self.leased >= self.max_leased {
             return Err(WorkError::Quota);
@@ -214,17 +239,23 @@ impl Scheduler {
         let lease = Lease {
             job: ranked.id,
             generation,
-            until_unix: now_unix.saturating_add(lease_secs),
+            until_unix,
         };
         self.last_generation.insert(ranked.id, generation);
-        self.leases.insert(ranked.id, lease);
+        self.leases.insert(
+            ranked.id,
+            ActiveLease {
+                lease,
+                worker: worker.to_owned(),
+                issued_at_unix: now_unix,
+            },
+        );
         Ok(lease)
     }
 
     pub fn complete(
         &mut self,
-        job: JobId,
-        generation: u64,
+        report: WorkerReport<'_>,
         idempotency_key: &str,
         output: Vec<u8>,
         destination_permit: bool,
@@ -232,6 +263,12 @@ impl Scheduler {
         if !destination_permit {
             return Err(WorkError::DestinationDenied);
         }
+        let WorkerReport {
+            worker,
+            job,
+            generation,
+            ..
+        } = report;
         let record = self.jobs.get(&job).ok_or(WorkError::Unknown)?;
         if record.state == JobState::Cancelled {
             return Err(WorkError::Cancelled);
@@ -243,16 +280,12 @@ impl Scheduler {
             if prev.generation != generation {
                 return Err(WorkError::StaleLease);
             }
+            if prev.worker != worker {
+                return Err(WorkError::WorkerMismatch);
+            }
             return Ok(prev.output.clone());
         }
-        let lease = self
-            .leases
-            .get(&job)
-            .copied()
-            .ok_or(WorkError::StaleLease)?;
-        if lease.generation != generation {
-            return Err(WorkError::StaleLease);
-        }
+        self.check_report(report)?;
         let record = self.jobs.get_mut(&job).ok_or(WorkError::Unknown)?;
         if record.state == JobState::Cancelled {
             return Err(WorkError::Cancelled);
@@ -265,6 +298,7 @@ impl Scheduler {
             StoredResult {
                 job,
                 generation,
+                worker: worker.to_owned(),
                 output: output.clone(),
             },
         );
@@ -272,15 +306,27 @@ impl Scheduler {
         Ok(output)
     }
 
-    pub fn fail(&mut self, job: JobId, generation: u64) -> Result<JobState, WorkError> {
-        let lease = self
-            .leases
-            .get(&job)
-            .copied()
-            .ok_or(WorkError::StaleLease)?;
-        if lease.generation != generation {
+    fn check_report(&self, report: WorkerReport<'_>) -> Result<(), WorkError> {
+        let active = self.leases.get(&report.job).ok_or(WorkError::StaleLease)?;
+        if active.lease.generation != report.generation {
             return Err(WorkError::StaleLease);
         }
+        if active.worker != report.worker {
+            return Err(WorkError::WorkerMismatch);
+        }
+        if report.now_unix < active.issued_at_unix || report.now_unix >= active.lease.until_unix {
+            return Err(WorkError::StaleLease);
+        }
+        Ok(())
+    }
+
+    pub fn fail(&mut self, report: WorkerReport<'_>) -> Result<JobState, WorkError> {
+        self.check_report(report)?;
+        self.fail_lease(report.job)
+    }
+
+    // Internal expiry processing has no worker report and never publishes a result.
+    fn fail_lease(&mut self, job: JobId) -> Result<JobState, WorkError> {
         self.leases.remove(&job);
         self.leased = self.leased.saturating_sub(1);
         let record = self.jobs.get_mut(&job).ok_or(WorkError::Unknown)?;
@@ -353,11 +399,11 @@ impl Scheduler {
         let expired: Vec<Lease> = self
             .leases
             .values()
-            .filter(|lease| now_unix > lease.until_unix)
-            .copied()
+            .filter(|active| now_unix >= active.lease.until_unix)
+            .map(|active| active.lease)
             .collect();
         for lease in expired {
-            let _ = self.fail(lease.job, lease.generation);
+            let _ = self.fail_lease(lease.job);
         }
     }
 
@@ -451,6 +497,15 @@ impl Scheduler {
 mod tests {
     use super::*;
 
+    fn report(job: JobId, generation: u64, now_unix: u64) -> WorkerReport<'static> {
+        WorkerReport {
+            worker: "worker-a",
+            job,
+            generation,
+            now_unix,
+        }
+    }
+
     #[test]
     fn placement_without_destination_permit_fails_closed() {
         let mut sched = Scheduler::new(2);
@@ -458,7 +513,12 @@ mod tests {
         let id = sched.submit(1, BTreeSet::new(), 2);
         let lease = sched.claim("worker-a", 7, 10, 5).unwrap();
         assert_eq!(
-            sched.complete(id, lease.generation, "k1", b"ok".to_vec(), false),
+            sched.complete(
+                report(id, lease.generation, 10),
+                "k1",
+                b"ok".to_vec(),
+                false
+            ),
             Err(WorkError::DestinationDenied)
         );
         assert_eq!(sched.state(id), Some(JobState::Leased));
@@ -478,23 +538,23 @@ mod tests {
         assert_eq!(sched.claim("worker-a", 8, 10, 10).unwrap().job, second);
         let output = b"same result".to_vec();
         sched
-            .complete(first, 7, "request-a", output.clone(), true)
+            .complete(report(first, 7, 10), "request-a", output.clone(), true)
             .unwrap();
         assert_eq!(
-            sched.complete(first, 9, "request-a", output.clone(), true),
+            sched.complete(report(first, 9, 10), "request-a", output.clone(), true),
             Err(WorkError::StaleLease)
         );
         assert_eq!(
-            sched.complete(second, 8, "request-a", output.clone(), true),
+            sched.complete(report(second, 8, 10), "request-a", output.clone(), true),
             Err(WorkError::IdempotencyConflict)
         );
         assert_eq!(sched.state(second), Some(JobState::Leased));
         assert_eq!(
-            sched.complete(first, 7, "request-a", output.clone(), true),
+            sched.complete(report(first, 7, 10), "request-a", output.clone(), true),
             Ok(output.clone())
         );
         assert_eq!(
-            sched.complete(second, 8, "request-b", output.clone(), true),
+            sched.complete(report(second, 8, 10), "request-b", output.clone(), true),
             Ok(output)
         );
     }
@@ -512,25 +572,28 @@ mod tests {
             WorkError::Unknown
         );
         sched
-            .complete(first, 1, "same", b"one".to_vec(), true)
+            .complete(report(first, 1, 1), "same", b"one".to_vec(), true)
             .unwrap();
         assert_eq!(
             sched
-                .complete(first, 1, "same", b"one".to_vec(), true)
+                .complete(report(first, 1, 1), "same", b"one".to_vec(), true)
                 .unwrap(),
             b"one"
         );
         assert_eq!(
-            sched.complete(first, 1, "same", b"other".to_vec(), true),
+            sched.complete(report(first, 1, 1), "same", b"other".to_vec(), true),
             Err(WorkError::IdempotencyConflict)
         );
         let next = sched.claim("worker-a", 2, 1, 10).unwrap();
         assert_eq!(next.job, second);
-        assert_eq!(sched.fail(second, 1), Err(WorkError::StaleLease));
-        sched.fail(second, 2).unwrap();
+        assert_eq!(sched.fail(report(second, 1, 1)), Err(WorkError::StaleLease));
+        sched.fail(report(second, 2, 1)).unwrap();
         let again = sched.claim("worker-a", 3, 1, 10).unwrap();
         assert_eq!(again.job, second);
-        assert_eq!(sched.fail(second, 3), Err(WorkError::AttemptsExhausted));
+        assert_eq!(
+            sched.fail(report(second, 3, 1)),
+            Err(WorkError::AttemptsExhausted)
+        );
         assert_eq!(sched.state(second), Some(JobState::Failed));
     }
 
@@ -544,7 +607,7 @@ mod tests {
         assert_eq!(lease.job, high);
         sched.cancel(high).unwrap();
         assert_eq!(
-            sched.complete(high, 1, "c", b"x".to_vec(), true),
+            sched.complete(report(high, 1, 1), "c", b"x".to_vec(), true),
             Err(WorkError::Cancelled)
         );
         let _ = low;
@@ -565,7 +628,7 @@ mod tests {
         let second = sched.claim("worker-a", 2, 16, 5).unwrap();
         assert_eq!(second.generation, 2);
         assert_eq!(
-            sched.complete(id, 1, "late", b"no".to_vec(), true),
+            sched.complete(report(id, 1, 10), "late", b"no".to_vec(), true),
             Err(WorkError::StaleLease)
         );
     }
@@ -580,7 +643,7 @@ mod tests {
         assert_eq!(sched.claim("worker-a", 5, 16, 5).unwrap().job, independent);
         assert_eq!(sched.state(retry), Some(JobState::Ready));
         sched
-            .complete(independent, 5, "done", vec![], true)
+            .complete(report(independent, 5, 16), "done", vec![], true)
             .unwrap();
         assert_eq!(sched.claim("worker-a", 6, 17, 5).unwrap().job, retry);
     }
@@ -619,12 +682,22 @@ mod tests {
         let lease = sched.claim("worker-a", 1, 10, 5).unwrap();
         let output = b"done".to_vec();
         sched
-            .complete(job, lease.generation, "key", output.clone(), true)
+            .complete(
+                report(job, lease.generation, 10),
+                "key",
+                output.clone(),
+                true,
+            )
             .unwrap();
         sched.cancel(job).unwrap();
         assert_eq!(sched.state(job), Some(JobState::Succeeded));
         assert_eq!(
-            sched.complete(job, lease.generation, "key", output.clone(), true),
+            sched.complete(
+                report(job, lease.generation, 10),
+                "key",
+                output.clone(),
+                true
+            ),
             Ok(output)
         );
         let dependent = sched.submit(1, BTreeSet::from([job]), 1);
@@ -632,6 +705,53 @@ mod tests {
         let failed = sched.submit(9, BTreeSet::new(), 0);
         sched.cancel(failed).unwrap();
         assert_eq!(sched.state(failed), Some(JobState::Failed));
+    }
+
+    #[test]
+    fn worker_custody_and_expiry_fence_results_and_failure() {
+        let mut sched = Scheduler::new(1);
+        sched.register_worker(WorkerId::parse("worker-a").unwrap());
+        sched.register_worker(WorkerId::parse("worker-b").unwrap());
+        let job = sched.submit(1, BTreeSet::new(), 2);
+        assert_eq!(
+            sched.claim("worker-a", 0, 10, 5),
+            Err(WorkError::InvalidLease)
+        );
+        assert_eq!(
+            sched.claim("worker-a", 1, 10, 0),
+            Err(WorkError::InvalidLease)
+        );
+        let lease = sched.claim("worker-a", 1, 10, 5).unwrap();
+        let foreign = WorkerReport {
+            worker: "worker-b",
+            ..report(job, lease.generation, 11)
+        };
+        assert_eq!(
+            sched.complete(foreign, "receipt", vec![], true),
+            Err(WorkError::WorkerMismatch)
+        );
+        assert_eq!(sched.fail(foreign), Err(WorkError::WorkerMismatch));
+        assert_eq!(
+            sched.complete(report(job, 1, 9), "receipt", vec![], true),
+            Err(WorkError::StaleLease)
+        );
+        assert_eq!(
+            sched.complete(report(job, 1, 15), "receipt", vec![], true),
+            Err(WorkError::StaleLease)
+        );
+        assert_eq!(sched.fail(report(job, 1, 15)), Err(WorkError::StaleLease));
+        assert_eq!(sched.state(job), Some(JobState::Leased));
+        let next = sched.claim("worker-b", 2, 15, 5).unwrap();
+        let owner = WorkerReport {
+            worker: "worker-b",
+            ..report(job, next.generation, 16)
+        };
+        assert_eq!(sched.complete(owner, "receipt", vec![1], true), Ok(vec![1]));
+        assert_eq!(
+            sched.complete(report(job, 2, 16), "receipt", vec![1], true),
+            Err(WorkError::WorkerMismatch)
+        );
+        assert_eq!(sched.complete(owner, "receipt", vec![1], true), Ok(vec![1]));
     }
 
     #[test]
@@ -670,7 +790,7 @@ mod tests {
         let waiting = retry.submit(1, BTreeSet::from([once]), 1);
         let held = retry.claim("worker-a", 4, 1, 5).unwrap();
         assert_eq!(
-            retry.fail(once, held.generation),
+            retry.fail(report(once, held.generation, 1)),
             Err(WorkError::AttemptsExhausted)
         );
         assert_eq!(retry.state(once), Some(JobState::Failed));

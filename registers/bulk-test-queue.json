@@ -5,24 +5,44 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-WORKER-LEASE-CUSTODY",
+      "work": "Run consolidated workspace checks and authenticated remote worker integration with verified identity and trusted receive time; exercise expiry, mismatched owner, generation, and result replay.",
+      "requires": "Native transport and destination authorization remain separate prerequisites.",
+      "command": [
+        "sh",
+        "scripts/verify.sh"
+      ],
+      "development": "Exact changed mh-workload and mh-contracts sources compiled with Rust 1.89.0 -D warnings on srv22075; 12 local tests passed including ownership, deadline, invalid lease, retry and replay. No remote execution claimed.",
+      "status": "pending"
+    },
+    {
       "id": "MH-WORKLOAD-ELIGIBLE-CLAIM",
       "work": "Run the consolidated Mini Horizon suite with eligible workload selection after an expired lease",
       "requires": "This batch on top of 59d15251580900246cdb0bd76748bfd5b2725799 and the locked dependencies",
-      "command": ["sh", "scripts/verify.sh"],
+      "command": [
+        "sh",
+        "scripts/verify.sh"
+      ],
       "status": "pending"
     },
     {
       "id": "MH-AGENT-HEARTBEAT-CUSTODY",
       "work": "Exercise authenticated enrolled agent heartbeat updates and reconnect against the live directory after transport and persistence qualification",
       "requires": "This batch on top of f592bacb90626599ebf123548b83f67cb025765f, an authenticated transport and durable agent directory",
-      "command": ["sh", "scripts/verify.sh"],
+      "command": [
+        "sh",
+        "scripts/verify.sh"
+      ],
       "status": "pending"
     },
     {
       "id": "MH-AGENT-REGISTRATION-CUSTODY",
       "work": "Verify independent M14 connector identities and agent registrations through the consolidated suite, including duplicate registration after credential rotation and revocation",
       "requires": "This batch on top of 3fde2680a806e833c054c7159f4ae3da13694323 and the locked dependencies",
-      "command": ["sh", "scripts/verify.sh"],
+      "command": [
+        "sh",
+        "scripts/verify.sh"
+      ],
       "status": "pending"
     },
     {
