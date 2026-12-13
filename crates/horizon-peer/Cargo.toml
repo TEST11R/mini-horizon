@@ -6,13 +6,17 @@ license.workspace = true
 publish.workspace = true
 rust-version.workspace = true
 
+[features]
+default = ["laboratory-fixture"]
+laboratory-fixture = ["dep:mh-amf", "dep:mh-link"]
+
 [dependencies]
 anp-core.workspace = true
 anp-keys-aws-lc.workspace = true
 mh-anp.workspace = true
 mh-zero.workspace = true
-mh-amf.workspace = true
-mh-link.workspace = true
+mh-amf = { workspace = true, optional = true }
+mh-link = { workspace = true, optional = true }
 tokio.workspace = true
 rustix = { version = "=1.1.6", features = ["fs"] }
 

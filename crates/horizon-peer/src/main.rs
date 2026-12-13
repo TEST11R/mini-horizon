@@ -7,18 +7,24 @@ mod report_batch;
 
 use std::io::{self, Write};
 use std::process::ExitCode;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+#[cfg(feature = "laboratory-fixture")]
+use std::sync::Mutex;
 
+#[cfg(feature = "laboratory-fixture")]
 use mh_amf::LaboratoryGuard;
+#[cfg(feature = "laboratory-fixture")]
 use mh_link::{
     fixture, fixture_invoke, install_fixture, laboratory_call, laboratory_serve, LaboratoryPermit,
     LinkError, PeerSession,
 };
+#[cfg(feature = "laboratory-fixture")]
 use tokio::net::TcpListener;
 
 #[tokio::main]
 async fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
+    #[cfg(feature = "laboratory-fixture")]
     let permit = LaboratoryPermit::acknowledge_not_production();
     match args.next().as_deref() {
         #[cfg(target_os = "linux")]
@@ -42,6 +48,7 @@ async fn main() -> ExitCode {
                 }
             }
         }
+        #[cfg(feature = "laboratory-fixture")]
         Some("laboratory-serve") => {
             let bind = args.next().unwrap_or_else(|| "127.0.0.1:0".to_owned());
             let listener = match TcpListener::bind(&bind).await {
@@ -73,6 +80,7 @@ async fn main() -> ExitCode {
             }
             ExitCode::SUCCESS
         }
+        #[cfg(feature = "laboratory-fixture")]
         Some("laboratory-call") => {
             let Some(addr) = args.next() else {
                 eprintln!("laboratory-call requires an address");
@@ -94,8 +102,10 @@ async fn main() -> ExitCode {
             }
         }
         _ => {
+            #[cfg(feature = "laboratory-fixture")]
+            eprintln!("legacy laboratory-serve [addr] | laboratory-call <addr>");
             eprintln!(
-                "usage: horizon-peer laboratory-serve [addr] | laboratory-call <addr>\n\
+                "usage: horizon-peer\n\
                  report-serve BIND IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID REPORT_FILE\n\
                  report-fetch PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID SERVER_NAME [--output PRIVATE_FILE]\n\
                  report-serve-configured LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID REPORT_FILE\n\

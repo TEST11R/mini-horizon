@@ -111,3 +111,5 @@ It runs the locally selected immutable guest before listening, then serves its
 validated report on the ANP application profile. It never launches a guest
 in response to a network message. The legacy report command remains available.
 All production gates remain unchanged.
+
+For a report-only Linux peer, build the existing binary with `cargo build --locked --offline -p horizon-peer --no-default-features`. The default build is unchanged. This omits the legacy AMF laboratory fixture commands; it does not qualify or replace the AMF-controlled workload path. It exposes only locally provisioned reports and locally initiated visible guest execution, without a remote launcher.
