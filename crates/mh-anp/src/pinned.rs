@@ -1,5 +1,9 @@
 //! Configured ANP QUIC control transport. Application dispatch is a separate layer.
 
+use crate::{
+    exchange::{respond_once, RouteClient},
+    managed::ManagedControl,
+};
 use anp_core::{
     local::{discovery::ConfiguredPeers, keys::KeyProvider},
     release_gate::ReleaseGate,
@@ -7,7 +11,6 @@ use anp_core::{
 };
 use anp_transport_quic::{ConfiguredAddress, DraftPinnedEndpoint, QuicChannel};
 use mh_session::Reconnect;
-use crate::managed::ManagedControl;
 use std::{future::Future, net::SocketAddr, sync::Arc, time::Duration};
 
 pub use anp_transport_quic::{DraftIdentity, TlsCredentials};
@@ -42,6 +45,25 @@ impl<P: KeyProvider + Send + Sync + 'static> ConfiguredControlListener<P> {
     pub async fn accept(&self) -> Result<ManagedControl<QuicChannel>, TransportError> {
         self.endpoint.accept().await.map(ManagedControl::new)
     }
+
+    /// Drive a bounded canonical control session after exact pinned identity
+    /// verification. Open is denied until the separate data-plane profile is
+    /// qualified. Idle, cancelled or malformed sessions close on drop.
+    pub async fn serve_control_session(&self) -> Result<(), TransportError> {
+        let mut channel = self.accept().await?;
+        // Limit lifetime independently of per-frame activity.
+        let result = tokio::time::timeout(Duration::from_secs(300), async {
+            for _ in 0..4096 {
+                if !respond_once(&mut channel).await? {
+                    return Ok(());
+                }
+            }
+            Err(TransportError::Policy)
+        })
+        .await;
+        channel.close();
+        result.map_err(|_| TransportError::Timeout)?
+    }
 }
 
 /// Reuse the same bound endpoint and peer pin across control reconnects.
@@ -75,7 +97,16 @@ impl<P: KeyProvider + Send + Sync + 'static> ConfiguredControlDialer<P> {
     }
 
     pub async fn connect(&self) -> Result<ManagedControl<QuicChannel>, TransportError> {
-        self.endpoint.connect(self.peer, &self.server_name).await.map(ManagedControl::new)
+        self.endpoint
+            .connect(self.peer, &self.server_name)
+            .await
+            .map(ManagedControl::new)
+    }
+
+    /// Construct the route driver only from a fresh owned canonical channel.
+    /// A successful Decision is a peer observation, not an execution permit.
+    pub async fn connect_routes(&self) -> Result<RouteClient<QuicChannel>, TransportError> {
+        RouteClient::new(self.connect().await?)
     }
 
     /// Reconnect a lost control channel within the caller's time budget.

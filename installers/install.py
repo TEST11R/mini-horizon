@@ -17,7 +17,7 @@ import subprocess
 import sys
 import tempfile
 
-BINARIES = ("horizon-central", "horizon-peer", "horizon-mcp")
+BINARIES = ("horizon-central", "horizon-peer", "horizon-mcp", "horizon-visible-guest")
 
 
 def protected_directory(path):
