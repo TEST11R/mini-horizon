@@ -5,6 +5,20 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-ANP-PERSISTENT-CONTROL-QUIC",
+      "work": "Run the dependency-linked delayed 11-second Ping/Pong regression against pinned ANP and actual configured endpoints. Verify session idle and write deadlines, no application authority from Ready.",
+      "requires": "ANP application stream profile and independent identity review remain open. ZERO qualified destination provider remains independent.",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-anp"
+      ],
+      "development": "ANP native Rust 1.89 timer harness 3/3 passed. Exact 58 selected source files and 96 locked registry archives verified on srv22075. Offline locked QUIC test build timed out during libc compilation; delayed real QUIC regression not run. On srv22075 KVM_GET_API_VERSION returned 12 and KVM_CREATE_VM returned a disposable VM fd, closed immediately. Firecracker/jailer not installed in PATH; no guest boot, execution or ZERO qualification.",
+      "status": "pending"
+    },
+    {
       "id": "MH-CANONICAL-ANP-LIVENESS-ZERO-PREFLIGHT",
       "work": "Build the complete workspace against new canonical ANP pin; verify control lifecycle on real configured QUIC endpoints and qualify independent destination execution backend separately.",
       "requires": "Reviewed ANP application stream profile and identity approval; qualified operator-visible ZERO isolation provider",
