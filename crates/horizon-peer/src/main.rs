@@ -2,6 +2,8 @@
 
 #[cfg(target_os = "linux")]
 mod report_file;
+#[cfg(target_os = "linux")]
+mod report_batch;
 
 use std::io::{self, Write};
 use std::process::ExitCode;
@@ -20,8 +22,18 @@ async fn main() -> ExitCode {
     let permit = LaboratoryPermit::acknowledge_not_production();
     match args.next().as_deref() {
         #[cfg(target_os = "linux")]
+        Some(command @ ("application-report-batch-serve" | "application-report-batch-fetch")) => {
+            match report_batch::run(command, args.collect()).await {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => {
+                    eprintln!("report batch refused or uncertain: {error}");
+                    ExitCode::from(2)
+                }
+            }
+        }
+        #[cfg(target_os = "linux")]
         Some(command @ ("report-serve" | "report-fetch" | "report-serve-configured"
-            | "report-fetch-configured" | "guest-run-serve" | "application-report-serve" | "application-report-fetch")) => {
+            | "report-fetch-configured" | "guest-run-serve" | "application-report-serve" | "application-report-fetch" | "application-guest-run-serve")) => {
             match report_command(command, args.collect()).await {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(error) => {
@@ -90,6 +102,9 @@ async fn main() -> ExitCode {
                  report-fetch-configured LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID SERVER_NAME [--output PRIVATE_FILE]\n\
                  application-report-serve LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID REPORT_FILE\n\
                  application-report-fetch LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID SERVER_NAME [--output PRIVATE_FILE]\n\
+                 application-report-batch-serve LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION PRIVATE_BATCH_DIR\n\
+                 application-report-batch-fetch LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION PRIVATE_BATCH_DIR SERVER_NAME\n\
+                 application-guest-run-serve LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID QEMU KERNEL INITRAMFS MEMORY_MIB MAX_SECONDS\n\
                  guest-run-serve LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID QEMU KERNEL INITRAMFS MEMORY_MIB MAX_SECONDS\n\
                  Configured commands require exact locally supplied socket and peer pins.\n\
                  Guest execution is started by the local operator, never the network.\n\
@@ -116,19 +131,16 @@ async fn report_command(
     use anp_keys_aws_lc::files;
     use mh_anp::{
         pinned::{DraftIdentity, TlsCredentials},
-        LabReportClient, LabReportServer, ReportGrant, TransportError, MAX_REPORT_BYTES,
+        LabReportClient, LabReportServer, ReportGrant, TransportError,
         ApplicationClient, ApplicationServer, ApplicationGrant, ApplicationRoute,
     };
-    use mh_zero::{
-        conventional::{Guest, GuestReport},
-        supervisor::GuestSupervisor,
-    };
+    use mh_zero::conventional::GuestReport;
     use std::{io::IsTerminal, net::SocketAddr, path::Path, time::Duration};
 
-    let application = matches!(command, "application-report-serve" | "application-report-fetch");
+    let application = matches!(command, "application-report-serve" | "application-report-fetch" | "application-guest-run-serve");
     let configured = application || matches!(command, "report-serve-configured" | "report-fetch-configured" | "guest-run-serve");
-    let run_guest = command == "guest-run-serve";
-    let serving = matches!(command, "report-serve" | "report-serve-configured" | "guest-run-serve" | "application-report-serve");
+    let run_guest = matches!(command, "guest-run-serve" | "application-guest-run-serve");
+    let serving = matches!(command, "report-serve" | "report-serve-configured" | "guest-run-serve" | "application-report-serve" | "application-guest-run-serve");
     let expected = if run_guest { 11 } else if configured { 7 } else { 6 };
     let save = !serving && args.len() == expected + 2 && args[expected] == "--output";
     if (!save && args.len() != expected) || files::uid() == 0 || io::stdin().is_terminal() {
@@ -168,12 +180,11 @@ async fn report_command(
         let peer = peer.ok_or(TransportError::Configuration)?;
         let route = ApplicationRoute::new("minihorizon".into(), "guest-report".into(), destination.clone(), id)?;
         if serving {
-            let source = Path::new(&args[5 + offset]);
-            let parent = files::open_private_dir(source.parent().ok_or(TransportError::Configuration)?)
-                .map_err(|_| TransportError::Policy)?;
-            let name = source.file_name().and_then(|s| s.to_str()).ok_or(TransportError::Configuration)?;
-            let bytes = files::read_private(&parent, name, MAX_REPORT_BYTES).map_err(|_| TransportError::Policy)?;
-            GuestReport::validate_encoded(&bytes).map_err(|_| TransportError::Policy)?;
+            let bytes = if run_guest {
+                local_guest_report(&args).await?
+            } else {
+                read_report(Path::new(&args[5 + offset]))?
+            };
             let server = ApplicationServer::bind_configured(peers, local_or_peer, peer, tls, identity, *pin.as_bytes())?;
             let grant = ApplicationGrant::new(route, Vec::new(), bytes, Duration::from_secs(120))?;
             eprintln!("application report endpoint listening {}", server.local_addr()?);
@@ -215,33 +226,9 @@ async fn report_command(
             _ => return Err(TransportError::Configuration),
         };
         let bytes = if run_guest {
-            // Execute exactly the operator-supplied immutable guest using
-            // the existing non-root visible VM runner. No accepted packet
-            // selects a path, command, argument or triggers execution.
-            let memory = args[9].parse::<u16>().map_err(|_| TransportError::Configuration)?;
-            let seconds = args[10].parse::<u64>().map_err(|_| TransportError::Configuration)?;
-            let guest = Guest::configure(
-                Path::new(&args[6]), Path::new(&args[7]), Path::new(&args[8]),
-                memory, Duration::from_secs(seconds),
-            ).map_err(|_| TransportError::Policy)?;
-            eprintln!("starting operator-authorized visible KVM guest");
-            let report = tokio::task::spawn_blocking(move || {
-                let mut supervisor = GuestSupervisor::new(1, u32::from(memory))?;
-                let job = supervisor.start(Arc::new(guest))?;
-                supervisor.wait(job)
-            }).await.map_err(|_| TransportError::Io)?
-                .map_err(|_| TransportError::Io)?;
-            report.encode().map_err(|_| TransportError::Policy)?
+            local_guest_report(&args).await?
         } else {
-            let source = Path::new(&args[5 + offset]);
-            let parent = files::open_private_dir(source.parent().ok_or(TransportError::Configuration)?)
-                .map_err(|_| TransportError::Policy)?;
-            let name = source.file_name().and_then(|s| s.to_str())
-                .ok_or(TransportError::Configuration)?;
-            let bytes = files::read_private(&parent, name, MAX_REPORT_BYTES)
-                .map_err(|_| TransportError::Policy)?;
-            GuestReport::validate_encoded(&bytes).map_err(|_| TransportError::Policy)?;
-            bytes
+            read_report(Path::new(&args[5 + offset]))?
         };
         let grant = ReportGrant::new(destination.clone(), id, bytes, Duration::from_secs(120))?;
         eprintln!("one-use report endpoint listening {}", server.local_addr()?);
@@ -292,5 +279,41 @@ fn report_id(text: &str) -> Result<[u8; 16], mh_anp::TransportError> {
     if bytes == [0; 16] {
         return Err(TransportError::Configuration);
     }
+    Ok(bytes)
+}
+
+
+#[cfg(target_os = "linux")]
+fn read_report(source: &std::path::Path) -> Result<Vec<u8>, mh_anp::TransportError> {
+    use anp_keys_aws_lc::files;
+    use mh_anp::{TransportError, MAX_REPORT_BYTES};
+    use mh_zero::conventional::GuestReport;
+    let parent = files::open_private_dir(source.parent().ok_or(TransportError::Configuration)?)
+        .map_err(|_| TransportError::Policy)?;
+    let name = source.file_name().and_then(|s| s.to_str()).ok_or(TransportError::Configuration)?;
+    let bytes = files::read_private(&parent, name, MAX_REPORT_BYTES).map_err(|_| TransportError::Policy)?;
+    GuestReport::validate_encoded(&bytes).map_err(|_| TransportError::Policy)?;
+    Ok(bytes)
+}
+
+/// Run only the immutable guest selected by the local operator. No accepted
+/// frame selects a guest, triggers execution or controls its host resources.
+#[cfg(target_os = "linux")]
+async fn local_guest_report(args: &[String]) -> Result<Vec<u8>, mh_anp::TransportError> {
+    use mh_anp::TransportError;
+    use mh_zero::{conventional::{Guest, GuestReport}, supervisor::GuestSupervisor};
+    use std::{path::Path, time::Duration};
+    let memory = args[9].parse::<u16>().map_err(|_| TransportError::Configuration)?;
+    let seconds = args[10].parse::<u64>().map_err(|_| TransportError::Configuration)?;
+    let guest = Guest::configure(Path::new(&args[6]), Path::new(&args[7]), Path::new(&args[8]),
+        memory, Duration::from_secs(seconds)).map_err(|_| TransportError::Policy)?;
+    eprintln!("starting operator-authorized visible KVM guest");
+    let report = tokio::task::spawn_blocking(move || {
+        let mut supervisor = GuestSupervisor::new(1, u32::from(memory))?;
+        let job = supervisor.start(Arc::new(guest))?;
+        supervisor.wait(job)
+    }).await.map_err(|_| TransportError::Io)?.map_err(|_| TransportError::Io)?;
+    let bytes = report.encode().map_err(|_| TransportError::Policy)?;
+    GuestReport::validate_encoded(&bytes).map_err(|_| TransportError::Policy)?;
     Ok(bytes)
 }

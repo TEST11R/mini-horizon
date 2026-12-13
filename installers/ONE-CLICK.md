@@ -84,3 +84,30 @@ remote execution, production approval or automatic upgrade are enabled.
 This is a signed distribution entry point, not a claim that a native release
 has already been built, signed or published. OpenSSL 3.5+ must be provisioned
 from an independently trusted source on systems with an older version.
+
+### Multiple reports over one authenticated application session
+
+Use the existing peer executable, without any new service. In a private local
+batch directory on each peer, create a mode-0600 `reports.txt` containing 1–32
+unique nonzero report IDs (one lowercase 32-digit hexadecimal ID per line),
+in identical order. Each responder input is `report-ID.bin`, a validated,
+previously produced local guest report. The receiver creates that same name
+in its separate local batch directory and refuses any existing destination.
+
+```sh
+horizon-peer application-report-batch-serve LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION PRIVATE_BATCH_DIR < /PROTECTED/passphrase
+horizon-peer application-report-batch-fetch LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION PRIVATE_BATCH_DIR SERVER_NAME < /PROTECTED/passphrase
+```
+
+Both peers use one exact configured socket pair and independent identities,
+a 120-second batch deadline, and a durable one-use marker for each report.
+Validated outputs are published before their receipt; earlier outputs are
+retained on partial failure. No automatic retry, network-selected files or
+remote execution. A fresh authorization is required after uncertain delivery.
+
+The existing local visible guest path also accepts
+`application-guest-run-serve LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID QEMU KERNEL INITRAMFS MEMORY_MIB MAX_SECONDS`.
+It runs the locally selected immutable guest before listening, then serves its
+validated report on the ANP application profile. It never launches a guest
+in response to a network message. The legacy report command remains available.
+All production gates remain unchanged.
