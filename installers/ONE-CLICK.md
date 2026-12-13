@@ -8,7 +8,7 @@ sh installers/install.sh --revision VERIFIED_40_HEX_MINI_HORIZON_REVISION --pref
 
 For a verified local vendor configuration add `--vendor-config PATH_TO_CONFIG_TOML`. The installer verifies the exact checkout, builds the three existing runtime binaries and the local operator-visible guest launcher with `cargo build --locked --offline --release`, stages them atomically into a fresh prefix, checks the existing runtime diagnostic, and writes a source-bound SHA-256 inventory. No network downloads, automatic dependency installation, unsigned prebuilt artifacts, overwrite, public listener or root service activation.
 
-Inspect with `NEW_PREFIX/bin/horizon-central`. The peer and MCP binaries retain their existing laboratory restrictions. This is a trusted-local-source installer, not an independently signed downloadable release or a production installer. Canonical ANP, ZERO, persistent destination execution, full dependency-linked installer execution and signed service lifecycle remain open.
+Inspect with `NEW_PREFIX/bin/horizon-central`. The peer and MCP binaries retain their existing laboratory restrictions. This is a trusted-local-source installer, not an independently signed downloadable release or a production installer. Canonical ANP, ZERO, persistent destination execution, full dependency-linked installer execution and signed service lifecycle remain open. The signed offline distribution entry point is documented below.
 
 The conventional guest launcher is installed as `NEW_PREFIX/bin/horizon-visible-guest`. It requires an independently approved QEMU binary, trusted root-owned kernel/initramfs, a non-root account with KVM access and explicit memory/time limits. It inherits an operator-visible serial console, with no guest networking or host filesystem sharing. It is not a remote execution service or canonical ZERO permit.
 
@@ -51,3 +51,36 @@ The existing `application-report-serve` and `application-report-fetch` commands 
 With `--output`, the application-report receiver validates and publishes the report to its locally selected private destination before acknowledging delivery. If the receipt is lost, the published output and spent marker remain; inspect local state rather than retrying. Standard-output mode acknowledges validation only, not downstream persistence. The legacy report-profile file output now uses the same publish-before-acknowledge rule. No remote path selection, guest execution or production grant is added.
 
 The linked ANP source is pinned to `6f2b655b0bff0efe4d2a24af19ab16c7ff384a91`. This is the source revision used for the runnable ANP laboratory CLI, not a signed or qualified production dependency.
+
+
+## Signed offline binary distribution
+
+The existing source installer produces the four runtime binaries and an exact
+source-bound manifest. On a dedicated non-root release account, use a trusted
+OpenSSL 3.5+ executable with ML-DSA-65 support to sign that already verified
+installation into a distributable directory. The signer and verifier key are
+independently provisioned and kept outside both directories. Signing keys
+stay on the offline publisher, not on destination machines.
+
+```sh
+python3 -B installers/bundle.py pack SOURCE_INSTALL NEW_BUNDLE PRIVATE_KEY_PEM --revision VERIFIED_SHA
+python3 -B installers/bundle.py verify BUNDLE TRUSTED_PUBLIC_KEY_PEM --revision VERIFIED_SHA
+python3 -B installers/bundle.py install BUNDLE NEW_PREFIX TRUSTED_PUBLIC_KEY_PEM --revision VERIFIED_SHA
+python3 -B installers/bundle.py verify NEW_PREFIX TRUSTED_PUBLIC_KEY_PEM --revision VERIFIED_SHA
+```
+
+If needed, put `--openssl /trusted/path/to/openssl` before the subcommand.
+The publisher must have a private key accessible through OpenSSL; do not
+put its passphrase into command-line arguments. The signature is ML-DSA-65
+over the domain bytes `MH-BUNDLE1\n` followed by the exact manifest bytes.
+The public key must have the canonical ML-DSA-65 SubjectPublicKeyInfo encoding.
+The installer checks the independently pinned source revision and signature,
+copies only the four known executable names while checking their digests,
+synchronizes the files and publishes a fresh directory. Existing prefixes
+are never deliberately replaced. If publication durability is uncertain,
+verify the visible destination before retrying. No compiler is required on
+a recipient with the supported OpenSSL runtime. No services, new grants,
+remote execution, production approval or automatic upgrade are enabled.
+This is a signed distribution entry point, not a claim that a native release
+has already been built, signed or published. OpenSSL 3.5+ must be provisioned
+from an independently trusted source on systems with an older version.
