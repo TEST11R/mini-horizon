@@ -171,11 +171,27 @@ fn drain(mut input: impl Read) -> io::Result<(Vec<u8>, bool)> {
 }
 
 fn capture(child: Child, budget: Duration, cancel: &AtomicBool) -> io::Result<GuestReport> {
-    let mut owner = OwnedChild { child, reaped: false };
-    let stdout = owner.child.stdout.take().ok_or_else(|| invalid("console pipe missing"))?;
-    let stderr = owner.child.stderr.take().ok_or_else(|| invalid("diagnostic pipe missing"))?;
-    let console = thread::Builder::new().name("guest-console".into()).spawn(move || drain(stdout))?;
-    let diagnostics = match thread::Builder::new().name("guest-diagnostics".into()).spawn(move || drain(stderr)) {
+    let mut owner = OwnedChild {
+        child,
+        reaped: false,
+    };
+    let stdout = owner
+        .child
+        .stdout
+        .take()
+        .ok_or_else(|| invalid("console pipe missing"))?;
+    let stderr = owner
+        .child
+        .stderr
+        .take()
+        .ok_or_else(|| invalid("diagnostic pipe missing"))?;
+    let console = thread::Builder::new()
+        .name("guest-console".into())
+        .spawn(move || drain(stdout))?;
+    let diagnostics = match thread::Builder::new()
+        .name("guest-diagnostics".into())
+        .spawn(move || drain(stderr))
+    {
         Ok(reader) => reader,
         Err(error) => {
             owner.terminate()?;
@@ -189,9 +205,19 @@ fn capture(child: Child, budget: Duration, cancel: &AtomicBool) -> io::Result<Gu
     if exit.is_err() {
         owner.terminate()?;
     }
-    let (console, console_truncated) = console.join().map_err(|_| invalid("console reader failed"))??;
-    let (diagnostics, diagnostics_truncated) = diagnostics.join().map_err(|_| invalid("diagnostics reader failed"))??;
-    Ok(GuestReport { exit: exit?, console, diagnostics, console_truncated, diagnostics_truncated })
+    let (console, console_truncated) = console
+        .join()
+        .map_err(|_| invalid("console reader failed"))??;
+    let (diagnostics, diagnostics_truncated) = diagnostics
+        .join()
+        .map_err(|_| invalid("diagnostics reader failed"))??;
+    Ok(GuestReport {
+        exit: exit?,
+        console,
+        diagnostics,
+        console_truncated,
+        diagnostics_truncated,
+    })
 }
 
 fn invalid(message: &str) -> io::Error {
@@ -275,7 +301,11 @@ fn supervise(child: Child, budget: Duration, cancel: &AtomicBool) -> io::Result<
     supervise_owned(&mut owner, budget, cancel)
 }
 
-fn supervise_owned(owner: &mut OwnedChild, budget: Duration, cancel: &AtomicBool) -> io::Result<GuestExit> {
+fn supervise_owned(
+    owner: &mut OwnedChild,
+    budget: Duration,
+    cancel: &AtomicBool,
+) -> io::Result<GuestExit> {
     let end = Instant::now()
         .checked_add(budget)
         .ok_or_else(|| invalid("guest deadline"))?;
@@ -321,7 +351,10 @@ mod tests {
         let report = capture(child, Duration::from_secs(1), &AtomicBool::new(false)).unwrap();
         assert_eq!(report.console, b"visible guest fixture\n");
         assert!(!report.console_truncated);
-        assert!(matches!(report.exit, GuestExit::Exited { success: true, .. }));
+        assert!(matches!(
+            report.exit,
+            GuestExit::Exited { success: true, .. }
+        ));
     }
 
     #[test]

@@ -14,7 +14,8 @@
         "-p",
         "mh-anp"
       ],
-      "status": "pending"
+      "status": "pending",
+      "development": "Unique local Ping sequence, explicit endpoint ownership, formatted source. Full dependency-linked ANP compile pending."
     },
     {
       "id": "MH-VISIBLE-GUEST-REPORT",
@@ -26,7 +27,8 @@
         "-p",
         "mh-zero"
       ],
-      "status": "pending"
+      "status": "pending",
+      "development": "Native Rust 1.89 -D warnings compilation of mh-zero and horizon-visible-guest on srv22075; optional --report prints bounded escaped console and diagnostics. Actual QEMU run and canonical ZERO remain pending."
     },
     {
       "id": "MH-ANP-ROUTE-ENDPOINT-INSTALLER",

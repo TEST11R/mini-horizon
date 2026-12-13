@@ -62,7 +62,11 @@ pub fn loopback_draft_dialer<P: KeyProvider + Send + Sync + 'static>(
         return Err(TransportError::Policy);
     }
     let endpoint = DraftPinnedEndpoint::loopback_client(bind, tls, identity, peer_pin)?;
-    Ok(LoopbackDraftDialer { endpoint, peer, server_name: server_name.to_owned() })
+    Ok(LoopbackDraftDialer {
+        endpoint,
+        peer,
+        server_name: server_name.to_owned(),
+    })
 }
 
 /// Own the local endpoint for its entire lifetime. The borrowed route
@@ -89,8 +93,8 @@ impl<P: KeyProvider + Send + Sync + 'static> LoopbackDraftDialer<P> {
 }
 
 impl<P> LoopbackDraftSession<'_, P> {
-    pub async fn ping(&mut self, token: [u8; 8]) -> Result<(), TransportError> {
-        self.routes.ping(token).await
+    pub async fn ping(&mut self) -> Result<(), TransportError> {
+        self.routes.ping().await
     }
 
     pub async fn decide(

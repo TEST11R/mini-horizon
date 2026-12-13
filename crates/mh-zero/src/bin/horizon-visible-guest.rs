@@ -6,9 +6,15 @@ fn main() -> std::process::ExitCode {
     use mh_zero::conventional::{Guest, GuestExit};
     use std::{path::Path, process::ExitCode, sync::atomic::AtomicBool, time::Duration};
 
-    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    let mut args: Vec<_> = std::env::args_os().skip(1).collect();
+    let report = args.first().is_some_and(|arg| arg == "--report");
+    if report {
+        args.remove(0);
+    }
     if args.len() != 5 {
-        eprintln!("usage: horizon-visible-guest QEMU KERNEL INITRAMFS MEMORY_MIB MAX_SECONDS");
+        eprintln!(
+            "usage: horizon-visible-guest [--report] QEMU KERNEL INITRAMFS MEMORY_MIB MAX_SECONDS"
+        );
         eprintln!("Local non-root operator only; no networking or host filesystem sharing.");
         return ExitCode::from(2);
     }
@@ -32,7 +38,24 @@ fn main() -> std::process::ExitCode {
         }
     };
     eprintln!("Starting operator-visible local KVM guest with {memory} MiB and {seconds}s budget");
-    match guest.run(&AtomicBool::new(false)) {
+    let cancel = AtomicBool::new(false);
+    let result = if report {
+        guest.run_report(&cancel).map(|report| {
+            // Do not write raw guest escape sequences to the operator's
+            // terminal. The bounded byte evidence is escaped.
+            println!("console={:?}", String::from_utf8_lossy(&report.console));
+            println!(
+                "diagnostics={:?}",
+                String::from_utf8_lossy(&report.diagnostics)
+            );
+            println!("console_truncated={}", report.console_truncated);
+            println!("diagnostics_truncated={}", report.diagnostics_truncated);
+            report.exit
+        })
+    } else {
+        guest.run(&cancel)
+    };
+    match result {
         Ok(GuestExit::Exited { success: true, .. }) => ExitCode::SUCCESS,
         Ok(reason) => {
             eprintln!("guest stopped: {reason:?}");

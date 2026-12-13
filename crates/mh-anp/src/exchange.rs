@@ -22,6 +22,7 @@ pub struct PeerDecision {
 pub struct RouteClient<C: ControlChannel> {
     channel: ManagedControl<C>,
     next_id: u32,
+    next_ping: u64,
 }
 
 impl<C: ControlChannel> RouteClient<C> {
@@ -32,6 +33,7 @@ impl<C: ControlChannel> RouteClient<C> {
         Ok(Self {
             channel,
             next_id: 1,
+            next_ping: 1,
         })
     }
 
@@ -51,8 +53,8 @@ impl<C: ControlChannel> RouteClient<C> {
 
     /// Round-trip an exact Ping/Pong on this channel. No application grant
     /// or liveness inference from a different connection is accepted.
-    pub async fn ping(&mut self, token: [u8; 8]) -> Result<(), TransportError> {
-        if self.channel.pending_count() != 0 || self.channel.is_closed() {
+    pub async fn ping(&mut self) -> Result<(), TransportError> {
+        if self.channel.pending_count() != 0 || self.channel.is_closed() || self.next_ping > 4096 {
             self.close();
             return Err(TransportError::Policy);
         }
@@ -61,6 +63,8 @@ impl<C: ControlChannel> RouteClient<C> {
             complete: false,
         };
         let end = Instant::now() + Duration::from_secs(5);
+        let token = self.next_ping.to_be_bytes();
+        self.next_ping += 1;
         let ping = Frame::new(FrameType::Ping, 0, &token)?;
         if exchange.channel.send(&ping).await? != Event::Ping {
             return Err(TransportError::UnexpectedFrame);
