@@ -5,6 +5,39 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-CANONICAL-ANP-MANAGED-DEADLINES",
+      "work": "Run full dependency-linked mh-anp and real pinned QUIC listener/dialer, timeout and reconnect regression. Independently review the application stream profile and identity construction.",
+      "requires": "Canonical ANP 6b53bd4904a31867071fe64e68ff12cb289287cc; readiness and destination authorization remain closed.",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-anp"
+      ],
+      "development": "21 native canonical control, framing and negotiation tests passed. Managed wrapper compiled using the exact canonical source subset and cached Tokio; 3 focused native tests passed. Complete configured listener and dialer dependency-linked build pending.",
+      "status": "pending"
+    },
+    {
+      "id": "MH-ZERO-CONVENTIONAL-KVM-GUEST",
+      "work": "Qualify an operator-visible VM execution provider, authenticated guest identity, restricted network and explicit destination authority. Do not infer production isolation from guest execution.",
+      "requires": "Firecracker/jailer or other operator-approved conventional hypervisor; independently qualified guest execution and policy.",
+      "command": [
+        "cc",
+        "-std=c11",
+        "-D_GNU_SOURCE",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-O2",
+        "scripts/probe-kvm-guest.c",
+        "-o",
+        "probe-kvm-guest"
+      ],
+      "development": "Actual fixed disposable guest executed on srv22075: KVM API 12, expected I/O byte 0x2a, then HLT; handles closed. No host security changes, network, guest OS, remote executor, stealth or production permit.",
+      "status": "pending"
+    },
+    {
       "id": "MH-ANP-PERSISTENT-CONTROL-QUIC",
       "work": "Run the dependency-linked delayed 11-second Ping/Pong regression against pinned ANP and actual configured endpoints. Verify session idle and write deadlines, no application authority from Ready.",
       "requires": "ANP application stream profile and independent identity review remain open. ZERO qualified destination provider remains independent.",

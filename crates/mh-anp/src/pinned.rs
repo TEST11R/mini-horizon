@@ -1,13 +1,13 @@
 //! Configured ANP QUIC control transport. Application dispatch is a separate layer.
 
 use anp_core::{
-    control_channel::DraftControl,
     local::{discovery::ConfiguredPeers, keys::KeyProvider},
     release_gate::ReleaseGate,
     transport::TransportError,
 };
 use anp_transport_quic::{ConfiguredAddress, DraftPinnedEndpoint, QuicChannel};
 use mh_session::Reconnect;
+use crate::managed::ManagedControl;
 use std::{future::Future, net::SocketAddr, sync::Arc, time::Duration};
 
 pub use anp_transport_quic::{DraftIdentity, TlsCredentials};
@@ -20,11 +20,28 @@ pub fn bind_control<P: KeyProvider + Send + Sync + 'static>(
     tls: TlsCredentials,
     identity: Arc<DraftIdentity<P>>,
     peer_pin: [u8; 48],
-) -> Result<DraftPinnedEndpoint<P>, TransportError> {
+) -> Result<ConfiguredControlListener<P>, TransportError> {
     reviewed(|| {
         let bind = ConfiguredAddress::from_local_peers(bind, local_peers)?;
         DraftPinnedEndpoint::configured_server(&bind, tls, identity, peer_pin)
+            .map(|endpoint| ConfiguredControlListener { endpoint })
     })
+}
+
+/// Own the canonical listener and wrap every accepted channel in a bounded
+/// control session. The raw transport is never returned to the caller.
+pub struct ConfiguredControlListener<P> {
+    endpoint: DraftPinnedEndpoint<P>,
+}
+
+impl<P: KeyProvider + Send + Sync + 'static> ConfiguredControlListener<P> {
+    pub fn local_addr(&self) -> Result<SocketAddr, TransportError> {
+        self.endpoint.local_addr()
+    }
+
+    pub async fn accept(&self) -> Result<ManagedControl<QuicChannel>, TransportError> {
+        self.endpoint.accept().await.map(ManagedControl::new)
+    }
 }
 
 /// Reuse the same bound endpoint and peer pin across control reconnects.
@@ -57,8 +74,8 @@ impl<P: KeyProvider + Send + Sync + 'static> ConfiguredControlDialer<P> {
         })
     }
 
-    pub async fn connect(&self) -> Result<DraftControl<QuicChannel>, TransportError> {
-        self.endpoint.connect(self.peer, &self.server_name).await
+    pub async fn connect(&self) -> Result<ManagedControl<QuicChannel>, TransportError> {
+        self.endpoint.connect(self.peer, &self.server_name).await.map(ManagedControl::new)
     }
 
     /// Reconnect a lost control channel within the caller's time budget.
@@ -68,7 +85,7 @@ impl<P: KeyProvider + Send + Sync + 'static> ConfiguredControlDialer<P> {
         &self,
         budget: Duration,
         jitter_unit: u16,
-    ) -> Result<DraftControl<QuicChannel>, TransportError> {
+    ) -> Result<ManagedControl<QuicChannel>, TransportError> {
         reconnect_with(budget, jitter_unit, || self.connect()).await
     }
 }
@@ -110,7 +127,7 @@ pub async fn connect_control<P: KeyProvider + Send + Sync + 'static>(
     tls: TlsCredentials,
     identity: Arc<DraftIdentity<P>>,
     peer_pin: [u8; 48],
-) -> Result<DraftControl<QuicChannel>, TransportError> {
+) -> Result<ManagedControl<QuicChannel>, TransportError> {
     ConfiguredControlDialer::new(
         local_peers,
         bind,

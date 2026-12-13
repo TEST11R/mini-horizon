@@ -60,8 +60,8 @@ quinn = { version = "=0.11.12", default-features = false, features = ["runtime-t
 aws-lc-rs = "=1.19.0"
 rustls = { version = "=0.23.46", default-features = false, features = ["std", "aws_lc_rs"] }
 rcgen = { version = "=0.13.2", default-features = false, features = ["aws_lc_rs"] }
-anp-core = { git = "https://github.com/TEST11R/arcum-protocol-build", rev = "052d4fbd04581dfa14cb7d74f5c91b0c34dc4499" }
-anp-transport-quic = { git = "https://github.com/TEST11R/arcum-protocol-build", rev = "052d4fbd04581dfa14cb7d74f5c91b0c34dc4499" }
+anp-core = { git = "https://github.com/TEST11R/arcum-protocol-build", rev = "6b53bd4904a31867071fe64e68ff12cb289287cc" }
+anp-transport-quic = { git = "https://github.com/TEST11R/arcum-protocol-build", rev = "6b53bd4904a31867071fe64e68ff12cb289287cc" }
 amf-contracts = { git = "https://github.com/TEST11R/arcum-amf", rev = "887d72711da3967452a97adaa844ce6a74e16eac" }
 amf-guard = { git = "https://github.com/TEST11R/arcum-amf", rev = "887d72711da3967452a97adaa844ce6a74e16eac" }
 amf-storage = { git = "https://github.com/TEST11R/arcum-amf", rev = "887d72711da3967452a97adaa844ce6a74e16eac" }
