@@ -5,6 +5,33 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-ANP-ROUTE-EXCHANGE",
+      "work": "Compile the canonical ANP route client, responder and lifetime custody pin; exercise real pinned QUIC control exchange, ping, cancellation, deadline and wrong-role refusal. Application streams and independent destination authority remain separate.",
+      "requires": "ANP d1c76156976bab1ac7f1789a22e9f01eb82e08f7",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-anp"
+      ],
+      "status": "pending"
+    },
+    {
+      "id": "MH-LOCAL-VISIBLE-GUEST-CLI",
+      "work": "Build and run local operator-visible conventional QEMU/KVM guest CLI under non-root KVM account with independently approved immutable artifacts; verify exit and resource budget. No canonical ZERO permit.",
+      "command": [
+        "cargo",
+        "build",
+        "--locked",
+        "-p",
+        "mh-zero",
+        "--bin",
+        "horizon-visible-guest"
+      ],
+      "status": "pending"
+    },
+    {
       "id": "MH-CONVENTIONAL-VM-PROCESS",
       "work": "Install an approved conventional QEMU/KVM package and independently verified guest kernel/initramfs; exercise Guest::run under a dedicated non-root account with KVM access, check serial console, timeout and cancellation. Integrate destination authorization separately. No canonical ZERO permit is granted.",
       "command": [

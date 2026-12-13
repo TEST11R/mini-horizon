@@ -1,6 +1,6 @@
 //! Boundary to canonical ANP. This crate does not vendor or replace it.
 //!
-//! Inspected and linked revision `3663bd2364492dbd920ee28cfeb6071e9091bfec`.
+//! Inspected and linked revision `d1c76156976bab1ac7f1789a22e9f01eb82e08f7`.
 //! `anp_core::release_gate::ReleaseGate::ANP_READY` is read from that crate.
 //! It is false. Mini Horizon therefore does not open an ANP transport.
 //! Draft control frames are exchanged in process through `anp-core`.
@@ -9,6 +9,7 @@
 mod draft;
 pub mod pinned;
 pub mod managed;
+pub mod exchange;
 
 pub use draft::{
     accept_unreviewed_proof, denied_primary_suite_is_rejected, exchange_until_unreviewed_proof,
@@ -16,7 +17,7 @@ pub use draft::{
 };
 
 pub const ANP_REPOSITORY: &str = "https://github.com/TEST11R/arcum-protocol-build";
-pub const ANP_COMMIT: &str = "3663bd2364492dbd920ee28cfeb6071e9091bfec";
+pub const ANP_COMMIT: &str = "d1c76156976bab1ac7f1789a22e9f01eb82e08f7";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AnpBinding {
