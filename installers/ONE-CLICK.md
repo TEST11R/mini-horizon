@@ -28,3 +28,7 @@ horizon-peer report-fetch 127.0.0.1:8449 /PRIVATE/client ANP_SERVER_PIN guest-a 
 ```
 
 No secret is printed by the peer commands. The server consumes one locally selected report and expires after a bounded interval. The receiving process validates the report before emitting bytes. No remote guest launch, arbitrary file access, public bind, production grant or canonical ZERO qualification is enabled. Full dependency-linked execution still requires verification.
+
+### Explicit configured report endpoints
+
+The same existing peer executable also accepts `report-serve-configured LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID REPORT_FILE` and `report-fetch-configured LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID SERVER_NAME`. Both exact local/peer socket addresses are provided by the local operator, including the client source port. Use distinct, independently provisioned mutual TLS and canonical ANP identities. The server rejects other source sockets. The `guest-run-serve LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID QEMU KERNEL INITRAMFS MEMORY_MIB MAX_SECONDS` command starts the fixed visible guest locally, collects its real result and serves that result once on the existing ANP profile. Wait for the local report-listening indication before issuing the fetch from the separately approved peer. There is no network-triggered execution, remote path selection or additional daemon. The separate configured report profile is experimental; production ANP and canonical ZERO remain unqualified.

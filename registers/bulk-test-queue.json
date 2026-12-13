@@ -5,6 +5,19 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-CONFIGURED-VISIBLE-GUEST-REPORT",
+      "work": "Compile the existing peer's operator-started guest-run-serve path and exact configured report endpoints; exchange the completed report between independently provisioned hosts.",
+      "command": [
+        "cargo",
+        "build",
+        "--locked",
+        "-p",
+        "horizon-peer"
+      ],
+      "status": "pending",
+      "development": "Visible KVM runtime actually booted on srv22075 (Ubuntu kernel, non-root, completed init and clean shutdown). Source-level configured ANP candidate linked by pin; no remote guest launch or production gate promotion."
+    },
+    {
       "id": "MH-PEER-REPORT-COMMANDS",
       "work": "Compile existing horizon-peer report-serve/fetch using persisted independent canonical identity stores and private DER TLS credentials. Execute actual local operator provisioned guest report through the data stream; verify exact output and wrong pin refusal.",
       "command": [
