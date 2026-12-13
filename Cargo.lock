@@ -47,7 +47,7 @@ dependencies = [
 [[package]]
 name = "anp-core"
 version = "0.1.0"
-source = "git+https://github.com/TEST11R/arcum-protocol-build?rev=ca781d812a2104e7a2f63f0adb0fb692a374be40#ca781d812a2104e7a2f63f0adb0fb692a374be40"
+source = "git+https://github.com/TEST11R/arcum-protocol-build?rev=e83e2c2417b6b89bd9977cb7d2f873e46bc6a235#e83e2c2417b6b89bd9977cb7d2f873e46bc6a235"
 dependencies = [
  "aws-lc-rs",
  "serde_json",
@@ -58,7 +58,7 @@ dependencies = [
 [[package]]
 name = "anp-keys-aws-lc"
 version = "0.1.0"
-source = "git+https://github.com/TEST11R/arcum-protocol-build?rev=ca781d812a2104e7a2f63f0adb0fb692a374be40#ca781d812a2104e7a2f63f0adb0fb692a374be40"
+source = "git+https://github.com/TEST11R/arcum-protocol-build?rev=e83e2c2417b6b89bd9977cb7d2f873e46bc6a235#e83e2c2417b6b89bd9977cb7d2f873e46bc6a235"
 dependencies = [
  "anp-core",
  "argon2",
@@ -72,7 +72,7 @@ dependencies = [
 [[package]]
 name = "anp-transport-quic"
 version = "0.1.0"
-source = "git+https://github.com/TEST11R/arcum-protocol-build?rev=ca781d812a2104e7a2f63f0adb0fb692a374be40#ca781d812a2104e7a2f63f0adb0fb692a374be40"
+source = "git+https://github.com/TEST11R/arcum-protocol-build?rev=e83e2c2417b6b89bd9977cb7d2f873e46bc6a235#e83e2c2417b6b89bd9977cb7d2f873e46bc6a235"
 dependencies = [
  "anp-core",
  "anp-keys-aws-lc",

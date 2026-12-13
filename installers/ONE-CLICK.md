@@ -32,3 +32,12 @@ No secret is printed by the peer commands. The server consumes one locally selec
 ### Explicit configured report endpoints
 
 The same existing peer executable also accepts `report-serve-configured LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID REPORT_FILE` and `report-fetch-configured LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID SERVER_NAME`. Both exact local/peer socket addresses are provided by the local operator, including the client source port. Use distinct, independently provisioned mutual TLS and canonical ANP identities. The server rejects other source sockets. The `guest-run-serve LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID QEMU KERNEL INITRAMFS MEMORY_MIB MAX_SECONDS` command starts the fixed visible guest locally, collects its real result and serves that result once on the existing ANP profile. Wait for the local report-listening indication before issuing the fetch from the separately approved peer. There is no network-triggered execution, remote path selection or additional daemon. The separate configured report profile is experimental; production ANP and canonical ZERO remain unqualified.
+
+For a fresh report identity, use the pinned ANP CLI under the dedicated non-root account. Supply a protected passphrase file on stdin, with no interactive prompt. Keep the output pin for independent peer provisioning. Never replace an existing identity during restart.
+
+```sh
+umask 077
+anp identity generate --out /PRIVATE/identity --passphrase-stdin < /PROTECTED/identity-passphrase
+```
+
+The configured peer requires a separate operator-provisioned private TLS directory under that identity with ca.der, cert.der and key.pk8. Provision the two peers independently. The passphrase reader accepts at most 4096 input bytes including an optional trailing LF or CRLF.
