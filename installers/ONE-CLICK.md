@@ -43,3 +43,36 @@ anp identity generate --out /PRIVATE/identity --passphrase-stdin < /PROTECTED/id
 The configured peer requires a separate operator-provisioned private TLS directory under that identity with ca.der, cert.der and key.pk8. Provision the two peers independently. The passphrase reader accepts at most 4096 input bytes including an optional trailing LF or CRLF.
 
 For either report fetch command, append `--output /PRIVATE/received.bin` to save a result under a private local directory. The peer checks the destination before dialing, validates the guest report before acknowledging it, and publishes the file after the exchange using a no-replace rename. An existing name, including a symlink, is refused. The network receipt confirms validation only. Check local process success for durable publication.
+
+
+## Signed offline binary distribution
+
+The existing source installer produces the four runtime binaries and an exact
+source-bound manifest. On a dedicated non-root release account, use a trusted
+OpenSSL 3.5+ executable with ML-DSA-65 support to sign that already verified
+installation into a distributable directory. The signer and verifier key are
+independently provisioned and kept outside both directories. Signing keys
+stay on the offline publisher, not on destination machines.
+
+```sh
+python3 -B installers/bundle.py pack SOURCE_INSTALL NEW_BUNDLE PRIVATE_KEY_PEM --revision VERIFIED_SHA
+python3 -B installers/bundle.py verify BUNDLE TRUSTED_PUBLIC_KEY_PEM --revision VERIFIED_SHA
+python3 -B installers/bundle.py install BUNDLE NEW_PREFIX TRUSTED_PUBLIC_KEY_PEM --revision VERIFIED_SHA
+python3 -B installers/bundle.py verify NEW_PREFIX TRUSTED_PUBLIC_KEY_PEM --revision VERIFIED_SHA
+```
+
+If needed, put `--openssl /trusted/path/to/openssl` before the subcommand.
+The publisher must have a private key accessible through OpenSSL; do not
+put its passphrase into command-line arguments. The signature is ML-DSA-65
+over the domain bytes `MH-BUNDLE1\n` followed by the exact manifest bytes.
+The public key must have the canonical ML-DSA-65 SubjectPublicKeyInfo encoding.
+The installer checks the independently pinned source revision and signature,
+copies only the four known executable names while checking their digests,
+synchronizes the files and publishes a fresh directory. Existing prefixes
+are never deliberately replaced. If publication durability is uncertain,
+verify the visible destination before retrying. No compiler is required on
+a recipient with the supported OpenSSL runtime. No services, new grants,
+remote execution, production approval or automatic upgrade are enabled.
+This is a signed distribution entry point, not a claim that a native release
+has already been built, signed or published. OpenSSL 3.5+ must be provisioned
+from an independently trusted source on systems with an older version.
