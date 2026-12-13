@@ -106,9 +106,8 @@ retained on partial failure. No automatic retry, network-selected files or
 remote execution. A fresh authorization is required after uncertain delivery.
 
 The existing local visible guest path also accepts
-`application-guest-run-serve LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID QEMU KERNEL INITRAMFS MEMORY_MIB MAX_SECONDS`.
-It runs the locally selected immutable guest before listening, then serves its
-validated report on the ANP application profile. It never launches a guest
+`application-guest-run-serve LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID QEMU KERNEL INITRAMFS MEMORY_MIB MAX_SECONDS --report-output PRIVATE_FILE`.
+It reserves a fresh private output and binds the exact locally authorized endpoint before execution. It consumes the report ID durably before running the locally selected immutable guest, then publishes the validated result before accepting a session on the ANP application profile. The local result survives interrupted delivery. Never repeat the execution using a spent ID. If delivery is uncertain, the operator may explicitly authorize a fresh ID to transfer the retained report without rerunning the guest. It never launches a guest
 in response to a network message. The legacy report command remains available.
 All production gates remain unchanged.
 

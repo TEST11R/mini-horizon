@@ -114,7 +114,7 @@ async fn main() -> ExitCode {
                  application-report-fetch LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID SERVER_NAME [--output PRIVATE_FILE]\n\
                  application-report-batch-serve LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION PRIVATE_BATCH_DIR\n\
                  application-report-batch-fetch LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION PRIVATE_BATCH_DIR SERVER_NAME\n\
-                 application-guest-run-serve LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID QEMU KERNEL INITRAMFS MEMORY_MIB MAX_SECONDS\n\
+                 application-guest-run-serve LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID QEMU KERNEL INITRAMFS MEMORY_MIB MAX_SECONDS --report-output PRIVATE_FILE\n\
                  guest-run-serve LOCAL PEER IDENTITY_DIR PEER_PIN DESTINATION REPORT_ID QEMU KERNEL INITRAMFS MEMORY_MIB MAX_SECONDS\n\
                  Configured commands require exact locally supplied socket and peer pins.\n\
                  Guest execution is started by the local operator, never the network.\n\
@@ -153,7 +153,11 @@ async fn report_command(
     let serving = matches!(command, "report-serve" | "report-serve-configured" | "guest-run-serve" | "application-report-serve" | "application-guest-run-serve");
     let expected = if run_guest { 11 } else if configured { 7 } else { 6 };
     let save = !serving && args.len() == expected + 2 && args[expected] == "--output";
-    if (!save && args.len() != expected) || files::uid() == 0 || io::stdin().is_terminal() {
+    let retain_guest = application && run_guest && args.len() == expected + 2
+        && args[expected] == "--report-output";
+    if (application && run_guest && !retain_guest)
+        || (!save && !retain_guest && args.len() != expected)
+        || files::uid() == 0 || io::stdin().is_terminal() {
         return Err(TransportError::Configuration);
     }
     if !serving && !save && io::stdout().is_terminal() {
@@ -190,17 +194,28 @@ async fn report_command(
         let peer = peer.ok_or(TransportError::Configuration)?;
         let route = ApplicationRoute::new("minihorizon".into(), "guest-report".into(), destination.clone(), id)?;
         if serving {
+            // Reserve the output and bind the exact permitted socket before
+            // running the locally authorized guest. No network message may
+            // trigger a launch. Consume its ID before any local execution.
+            let output = if retain_guest {
+                Some(report_file::Output::prepare(Path::new(&args[expected + 1]))?)
+            } else { None };
+            let server = ApplicationServer::bind_configured(peers, local_or_peer, peer, tls, identity, *pin.as_bytes())?;
             let bytes = if run_guest {
-                local_guest_report(&args).await?
+                let output = output.ok_or(TransportError::Configuration)?;
+                report_file::consume(&directory, id)?;
+                let bytes = local_guest_report(&args).await?;
+                output.publish(&bytes)?;
+                eprintln!("local guest report durably published");
+                bytes
             } else {
                 read_report(Path::new(&args[5 + offset]))?
             };
-            let server = ApplicationServer::bind_configured(peers, local_or_peer, peer, tls, identity, *pin.as_bytes())?;
             let grant = ApplicationGrant::new(route, Vec::new(), bytes, Duration::from_secs(120))?;
             eprintln!("application report endpoint listening {}", server.local_addr()?);
             return tokio::time::timeout(Duration::from_secs(120), async {
                 let mut session = server.accept().await?;
-                report_file::consume(&directory, id)?;
+                if !run_guest { report_file::consume(&directory, id)?; }
                 session.serve_next(grant).await?;
                 session.wait_for_peer_close().await
             }).await.map_err(|_| TransportError::Timeout)?;
