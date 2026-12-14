@@ -127,12 +127,16 @@ pub fn submit_authenticated<A: WorkflowOriginAuthenticator>(
         submission.caller_credential,
         now,
     )?;
+    let admitted_at = clock.now_unix();
+    if admitted_at < now || admitted_at >= origin.expires_at_unix() {
+        return Err(WorkflowRunError::OriginAuthenticationDenied);
+    }
     let request = WorkflowRunRequest {
         run_id: submission.run_id,
         trigger_sequence: submission.trigger_sequence,
         trigger_digest: sha256_digest(submission.trigger_payload),
         origin: Some(origin),
-        created_at_unix: now,
+        created_at_unix: admitted_at,
     };
     store.create_run(submission.definition, registry, &request)
 }
@@ -157,7 +161,11 @@ pub fn cancel_authenticated<A: WorkflowAdminAuthenticator>(
         credential,
         now,
     )?;
-    store.cancel_run(&admin, tenant, run_id, now)
+    let admitted_at = clock.now_unix();
+    if admitted_at < now || admitted_at >= admin.expires_at_unix() {
+        return Err(WorkflowRunError::AdminAuthenticationDenied);
+    }
+    store.cancel_run(&admin, tenant, run_id, admitted_at)
 }
 
 /// One authenticated worker identity, with credentials borrowed from the

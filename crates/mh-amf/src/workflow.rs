@@ -3,6 +3,7 @@
 //! A plan alone never authorizes execution. The durable adapter supplies the
 //! canonical run store and authenticated worker supervisor separately.
 
+pub mod authority;
 pub mod durable;
 
 use amf_core::services::ServiceRegistry;
