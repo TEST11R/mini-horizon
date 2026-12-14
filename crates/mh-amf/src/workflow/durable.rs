@@ -60,26 +60,7 @@ impl DurableWorkflowRuntime {
         clock: &dyn WorkflowClock,
         submission: Submission<'_>,
     ) -> Result<WorkflowRunReceipt, WorkflowRunError> {
-        if submission.trigger_sequence == 0 || submission.trigger_payload.len() > MAX_TRIGGER_BYTES {
-            return Err(WorkflowRunError::InvalidRequest);
-        }
-        let now = clock.now_unix();
-        let origin = authenticate_workflow_origin(
-            authority,
-            &submission.definition.tenant,
-            &submission.definition.app_router,
-            submission.caller_id,
-            submission.caller_credential,
-            now,
-        )?;
-        let request = WorkflowRunRequest {
-            run_id: submission.run_id,
-            trigger_sequence: submission.trigger_sequence,
-            trigger_digest: sha256_digest(submission.trigger_payload),
-            origin: Some(origin),
-            created_at_unix: now,
-        };
-        self.store.create_run(submission.definition, registry, &request)
+        submit_authenticated(&self.store, authority, registry, clock, submission)
     }
 
     /// Cancellation requires an independent, current tenant admin credential.
@@ -93,16 +74,7 @@ impl DurableWorkflowRuntime {
         credential: &[u8],
         clock: &dyn WorkflowClock,
     ) -> Result<(), WorkflowRunError> {
-        let now = clock.now_unix();
-        let admin = authenticate_workflow_admin(
-            authority,
-            tenant,
-            admin_id,
-            WorkflowAdminAction::CancelRun,
-            credential,
-            now,
-        )?;
-        self.store.cancel_run(&admin, tenant, run_id, now)
+        cancel_authenticated(&self.store, authority, tenant, run_id, admin_id, credential, clock)
     }
 
     /// Compose the actual AMF worker against this same durable run store.
@@ -132,6 +104,60 @@ impl DurableWorkflowRuntime {
             config,
         })
     }
+}
+
+/// Authenticated local submission against an already opened canonical run store.
+/// Both embedded runtime entry points use this path; no execution grant is minted.
+pub fn submit_authenticated<A: WorkflowOriginAuthenticator>(
+    store: &DurableWorkflowRunStore,
+    authority: &A,
+    registry: &ServiceRegistry,
+    clock: &dyn WorkflowClock,
+    submission: Submission<'_>,
+) -> Result<WorkflowRunReceipt, WorkflowRunError> {
+    if submission.trigger_sequence == 0 || submission.trigger_payload.len() > MAX_TRIGGER_BYTES {
+        return Err(WorkflowRunError::InvalidRequest);
+    }
+    let now = clock.now_unix();
+    let origin = authenticate_workflow_origin(
+        authority,
+        &submission.definition.tenant,
+        &submission.definition.app_router,
+        submission.caller_id,
+        submission.caller_credential,
+        now,
+    )?;
+    let request = WorkflowRunRequest {
+        run_id: submission.run_id,
+        trigger_sequence: submission.trigger_sequence,
+        trigger_digest: sha256_digest(submission.trigger_payload),
+        origin: Some(origin),
+        created_at_unix: now,
+    };
+    store.create_run(submission.definition, registry, &request)
+}
+
+/// Authenticate the current tenant administrator before cancelling a durable run.
+/// This does not undo effects or confer new execution permissions.
+pub fn cancel_authenticated<A: WorkflowAdminAuthenticator>(
+    store: &DurableWorkflowRunStore,
+    authority: &A,
+    tenant: &Identifier,
+    run_id: &Identifier,
+    admin_id: &Identifier,
+    credential: &[u8],
+    clock: &dyn WorkflowClock,
+) -> Result<(), WorkflowRunError> {
+    let now = clock.now_unix();
+    let admin = authenticate_workflow_admin(
+        authority,
+        tenant,
+        admin_id,
+        WorkflowAdminAction::CancelRun,
+        credential,
+        now,
+    )?;
+    store.cancel_run(&admin, tenant, run_id, now)
 }
 
 /// One authenticated worker identity, with credentials borrowed from the

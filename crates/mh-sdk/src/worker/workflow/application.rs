@@ -47,6 +47,38 @@ impl Runtime {
     }
 }
 impl LaboratoryWorkflow {
+    /// Submit a locally configured workflow through the canonical AMF origin
+    /// authenticator and this runtime's existing SSDB store. This is admission
+    /// only: the destination still requires its independently authorized grant.
+    pub fn submit_authenticated<A: amf_core::workflow_runtime::WorkflowOriginAuthenticator>(
+        &self,
+        authority: &A,
+        registry: &amf_core::services::ServiceRegistry,
+        clock: &dyn amf_core::workflow_dispatch::WorkflowClock,
+        submission: mh_amf::workflow::durable::Submission<'_>,
+    ) -> Result<amf_core::workflow_runtime::WorkflowRunReceipt, amf_core::workflow_runtime::WorkflowRunError> {
+        mh_amf::workflow::durable::submit_authenticated(
+            &self.store, authority, registry, clock, submission,
+        )
+    }
+
+    /// Authenticate the administrator for this exact tenant and cancellation.
+    pub fn cancel_authenticated<A: amf_core::workflow_runtime::WorkflowAdminAuthenticator>(
+        &self,
+        authority: &A,
+        tenant: &Identifier,
+        run: &Identifier,
+        admin: &Identifier,
+        credential: &[u8],
+        clock: &dyn amf_core::workflow_dispatch::WorkflowClock,
+    ) -> Result<(), amf_core::workflow_runtime::WorkflowRunError> {
+        mh_amf::workflow::durable::cancel_authenticated(
+            &self.store, authority, tenant, run, admin, credential, clock,
+        )
+    }
+
+    /// Compatibility with explicitly pre-authenticated laboratory requests.
+    /// Callers with live credentials should use submit_authenticated instead.
     pub fn create_run(
         &self,
         definition: &amf_core::workflow::WorkflowDefinition,
