@@ -81,7 +81,7 @@ impl<A: WorkflowWorkerAuthenticator> WorkflowWorkerAuthenticator for WorkerAutho
 pub struct WorkerDestination<'a, G> {
     pub custody: &'a WorkerCustody<'a>,
     pub destination: &'a G,
-    pub grants: &'a mh_amf::LaboratoryGuard,
+    pub grants: &'a mh_amf::DurableGuard,
     pub open: &'a Frame,
     pub invocation: WorkerInvocation<'a>,
 }

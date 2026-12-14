@@ -14,7 +14,8 @@ use std::sync::Arc;
 
 use amf_contracts::{sha256_digest, Identifier, InvocationScope};
 use amf_core::{ServiceCatalogue, ServiceRecord};
-use amf_guard::{Denial, DurableGuard, Grant, StoreError};
+pub use amf_guard::DurableGuard;
+use amf_guard::{Denial, Grant, StoreError};
 use amf_storage::MemoryKvStore;
 
 pub struct LaboratoryGuard {
@@ -64,6 +65,12 @@ impl LaboratoryGuard {
 
     pub fn insert(&self, grant: &Grant) -> Result<(), StoreError> {
         self.inner.insert_grant(grant)
+    }
+
+    /// Borrow the canonical AMF guard for SDK worker composition. The backing
+    /// store and its trust scope are unchanged; a memory guard remains a fixture.
+    pub fn as_durable(&self) -> &DurableGuard {
+        &self.inner
     }
 
     pub fn authorize(&self, scope: &InvocationScope, now_unix: u64) -> Result<(), Denial> {

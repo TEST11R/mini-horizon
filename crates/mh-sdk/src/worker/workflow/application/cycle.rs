@@ -174,7 +174,7 @@ async fn native_application_cycle() {
     let d = WorkerDestination {
         custody: &custody,
         destination: &guard,
-        grants: lab.grants(),
+        grants: lab.grants().as_durable(),
         open: &open,
         invocation: invocation(),
     };

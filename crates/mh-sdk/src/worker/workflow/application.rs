@@ -186,7 +186,7 @@ impl<G: DestinationGuard> WorkerDestination<'_, G> {
         let now = || c.clock.now_unix();
         let start = now();
         let mut scope = self.bound(start).map_err(|_| Denied)?;
-        if !std::ptr::eq(self.grants, &lab.grants)
+        if !std::ptr::eq(self.grants, lab.grants.as_durable())
             || scope.service.as_str() != "mcp"
             || cancellation.is_cancelled()
         {
@@ -335,7 +335,7 @@ impl<G: DestinationGuard> WorkerDestination<'_, G> {
         T: WorkflowWorkerAuthenticator,
     {
         let c = self.custody;
-        if !std::ptr::eq(self.grants, &lab.grants) {
+        if !std::ptr::eq(self.grants, lab.grants.as_durable()) {
             return Err(Denied);
         }
         let now = || c.clock.now_unix();

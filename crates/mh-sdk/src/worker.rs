@@ -472,7 +472,7 @@ mod tests {
         let guard = workflow::WorkerDestination {
             custody: &custody,
             destination: &Auth,
-            grants: &grants,
+            grants: grants.as_durable(),
             open: &open,
             invocation: invocation(),
         };
@@ -496,7 +496,7 @@ mod tests {
         let interrupted = workflow::WorkerDestination {
             custody: &custody,
             destination: &Disconnect(&runtime, s),
-            grants: &fresh,
+            grants: fresh.as_durable(),
             open: &open,
             invocation: invocation(),
         };

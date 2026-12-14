@@ -5,6 +5,22 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-DURABLE-GUARD-COMPOSITION-20261214",
+      "work": "Verify worker admission consumes canonical durable AMF grants exactly once, rechecks destination and worker custody, and preserves refusal on disconnection and expiry.",
+      "status": "pending",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-sdk",
+        "worker"
+      ],
+      "environment": "isolated pinned dependencies; native SSDB and cross-host qualification separately required",
+      "source_revision": "parent 7f6a00bdfc8aa628cd33523536affdd0172a8a03 plus this candidate change",
+      "development": "Changes only SDK guard composition; production Runtime, ANP and ZERO qualification gates remain closed."
+    },
+    {
       "id": "MH-PINNED-RECONNECT-20261214",
       "work": "Verify authenticated reconnect without replay using the same pinned client, and qualify lifecycle behavior across hosts.",
       "status": "pending",

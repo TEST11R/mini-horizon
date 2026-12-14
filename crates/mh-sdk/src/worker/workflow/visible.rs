@@ -180,7 +180,7 @@ fn visible_scheduler_kvm() {
     let d = WorkerDestination {
         custody: &custody,
         destination: &Approval(scope),
-        grants: &grants,
+        grants: grants.as_durable(),
         open: &open,
         invocation: invocation(),
     };
