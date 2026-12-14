@@ -104,6 +104,17 @@ pub async fn exchange(
     open: &Frame,
     payload: &[u8],
 ) -> Result<Vec<u8>, ApplicationError> {
+    exchange_validated(session, open, payload, |_| Ok(())).await
+}
+
+/// Validate the complete response before acknowledging receipt to the peer.
+/// A failed validation drops the stream and closes the uncertain session.
+pub async fn exchange_validated(
+    session: &mut ApplicationClientSession,
+    open: &Frame,
+    payload: &[u8],
+    validate: impl FnOnce(&[u8]) -> Result<(), ApplicationError>,
+) -> Result<Vec<u8>, ApplicationError> {
     let mut stream = session
         .open_stream(&route(open)?, payload.len(), MAX_APPLICATION_BYTES)
         .await
@@ -118,6 +129,7 @@ pub async fn exchange(
     while let Some(n) = rx.read(&mut buf).await.map_err(|_| Transport)? {
         output.extend_from_slice(&buf[..n]);
     }
+    validate(&output)?;
     stream.complete().await.map_err(|_| Transport)?;
     Ok(output)
 }

@@ -1,5 +1,7 @@
 # Latest checkpoint
 
+`mh_sdk::worker::workflow::application::exchange_validated` invokes the supplied response validator before ANP receipt acknowledgement. A rejected response drops the stream and closes the uncertain session; callers remain responsible for their own independent authorization and result verification.
+
 Laboratory session generation changes now clear prior streams, and denied calls leave the generation fence unchanged. A backward clock reading cannot make a heartbeat fresh. The 19 focused session and link tests passed. This exercised the local laboratory link. Canonical ANP readiness and destination execution remain open.
 
 

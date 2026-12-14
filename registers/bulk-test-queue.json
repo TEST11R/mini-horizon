@@ -5,6 +5,23 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-VALIDATE-BEFORE-ACK-20261214",
+      "work": "Verify valid and rejected application responses are checked before ANP receipt acknowledgement and rejected sessions close without replay.",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-sdk",
+        "--test",
+        "validated_exchange",
+        "--",
+        "--ignored"
+      ],
+      "environment": "isolated ANP identities and loopback laboratory",
+      "status": "pending"
+    },
+    {
       "id": "MH-VPS-SDK-RECOVERY-20261214",
       "work": "Compile and qualify the recovered SDK workflow integration and pinned AMF pacing dependency. Exercise authenticated cross-host workflows, cancellation, worker reconnect, SSDB durability, and visible workload custody before activation.",
       "command": [
