@@ -46,7 +46,7 @@ pub struct Runtime {
     pub sessions: GenerationFence,
     worker_links: std::collections::BTreeMap<String, worker::WorkerLink>,
     /// Local connector lifecycle only; canonical AMF and independent Auth still enforce calls.
-    pub mcp_connectors: Mutex<ConnectorDirectory>,
+    pub mcp_connectors: std::sync::Arc<Mutex<ConnectorDirectory>>,
 }
 
 impl Runtime {
@@ -63,9 +63,9 @@ impl Runtime {
             scheduler: Scheduler::new(4),
             sessions: GenerationFence::new(),
             worker_links: Default::default(),
-            mcp_connectors: Mutex::new(
+            mcp_connectors: std::sync::Arc::new(Mutex::new(
                 ConnectorDirectory::new(128).expect("constant connector limit is valid"),
-            ),
+            )),
         }
     }
 

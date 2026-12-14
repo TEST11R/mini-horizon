@@ -5,7 +5,7 @@ version = 4
 [[package]]
 name = "amf-contracts"
 version = "0.1.0"
-source = "git+https://github.com/TEST11R/arcum-amf?rev=887d72711da3967452a97adaa844ce6a74e16eac#887d72711da3967452a97adaa844ce6a74e16eac"
+source = "git+https://github.com/TEST11R/arcum-amf?rev=11e70ad36e7e586ab9de1e8e9dd64447a3575960#11e70ad36e7e586ab9de1e8e9dd64447a3575960"
 dependencies = [
  "sha2 0.10.9",
 ]
@@ -13,7 +13,7 @@ dependencies = [
 [[package]]
 name = "amf-core"
 version = "0.1.0"
-source = "git+https://github.com/TEST11R/arcum-amf?rev=887d72711da3967452a97adaa844ce6a74e16eac#887d72711da3967452a97adaa844ce6a74e16eac"
+source = "git+https://github.com/TEST11R/arcum-amf?rev=11e70ad36e7e586ab9de1e8e9dd64447a3575960#11e70ad36e7e586ab9de1e8e9dd64447a3575960"
 dependencies = [
  "amf-contracts",
  "amf-guard",
@@ -29,7 +29,7 @@ dependencies = [
 [[package]]
 name = "amf-guard"
 version = "0.1.0"
-source = "git+https://github.com/TEST11R/arcum-amf?rev=887d72711da3967452a97adaa844ce6a74e16eac#887d72711da3967452a97adaa844ce6a74e16eac"
+source = "git+https://github.com/TEST11R/arcum-amf?rev=11e70ad36e7e586ab9de1e8e9dd64447a3575960#11e70ad36e7e586ab9de1e8e9dd64447a3575960"
 dependencies = [
  "amf-contracts",
  "amf-storage",
@@ -38,7 +38,7 @@ dependencies = [
 [[package]]
 name = "amf-storage"
 version = "0.1.0"
-source = "git+https://github.com/TEST11R/arcum-amf?rev=887d72711da3967452a97adaa844ce6a74e16eac#887d72711da3967452a97adaa844ce6a74e16eac"
+source = "git+https://github.com/TEST11R/arcum-amf?rev=11e70ad36e7e586ab9de1e8e9dd64447a3575960#11e70ad36e7e586ab9de1e8e9dd64447a3575960"
 dependencies = [
  "getrandom 0.2.17",
  "libssdb",
@@ -584,7 +584,7 @@ checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 [[package]]
 name = "libssdb"
 version = "0.1.0"
-source = "git+https://github.com/TEST11R/arcum-amf?rev=887d72711da3967452a97adaa844ce6a74e16eac#887d72711da3967452a97adaa844ce6a74e16eac"
+source = "git+https://github.com/TEST11R/arcum-amf?rev=11e70ad36e7e586ab9de1e8e9dd64447a3575960#11e70ad36e7e586ab9de1e8e9dd64447a3575960"
 dependencies = [
  "ed25519-dalek 3.0.0",
  "getrandom 0.3.4",
@@ -741,6 +741,7 @@ version = "0.1.0"
 dependencies = [
  "amf-contracts",
  "amf-core",
+ "anp-core",
  "getrandom 0.3.4",
  "mh-agent",
  "mh-amf",

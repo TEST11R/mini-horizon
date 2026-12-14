@@ -29,3 +29,6 @@ mh-product.workspace = true
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+anp-core.workspace = true

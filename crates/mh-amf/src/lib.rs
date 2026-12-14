@@ -22,6 +22,31 @@ pub struct LaboratoryGuard {
 }
 
 impl LaboratoryGuard {
+    /// Bind both tables to the same restricted laboratory enrollment.
+    pub fn open_laboratory_workflow(
+        connection: &Path,
+        runs: &str,
+        grants: &str,
+    ) -> Result<(amf_core::workflow_runtime::DurableWorkflowRunStore, Self), amf_storage::StoreError>
+    {
+        use amf_core::workflow_runtime::DurableWorkflowRunStore;
+        use amf_storage::SsdbKvStore;
+        if runs == grants {
+            return Err(amf_storage::StoreError::InvalidKey);
+        }
+        let open = |name: &str| {
+            SsdbKvStore::open_table(connection, name).map(|table| {
+                Arc::new(table.with_request_delay(std::time::Duration::from_millis(45)))
+            })
+        };
+        Ok((
+            DurableWorkflowRunStore::from_store(open(runs)?),
+            Self {
+                inner: DurableGuard::from_store(open(grants)?),
+            },
+        ))
+    }
+
     pub fn memory() -> Self {
         Self {
             inner: DurableGuard::from_store(Arc::new(MemoryKvStore::default())),

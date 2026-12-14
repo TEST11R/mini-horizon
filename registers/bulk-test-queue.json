@@ -5,6 +5,20 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-VPS-SDK-RECOVERY-20261214",
+      "work": "Compile and qualify the recovered SDK workflow integration and pinned AMF pacing dependency. Exercise authenticated cross-host workflows, cancellation, worker reconnect, SSDB durability, and visible workload custody before activation.",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-sdk"
+      ],
+      "environment": "Linux x86_64 isolated lab with pinned ANP identities and pre-enrolled SSDB tables",
+      "status": "pending",
+      "development": "Recovered source exactly matches srv22075 composition; AMF pinned to 11e70ad36e7e586ab9de1e8e9dd64447a3575960. Previously recorded focused laboratory evidence is not production qualification. Standalone AMF storage tests could not resolve redb in the offline combined registry; integration checks remain pending."
+    },
+    {
       "id": "MH-APPLICATION-REPORT-DURABLE-DELIVERY",
       "work": "Compile the application report peer and verify durable output publication before acknowledgement and restart denial for a consumed report ID.",
       "command": [
