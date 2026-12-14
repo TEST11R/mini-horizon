@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Expose the existing pinned laboratory application client to trusted runtime composition.
+
 - Allow laboratory application callers to validate responses before transport receipt acknowledgement.
 
 - Align the pinned ANP and AMF dependencies on zeroize 1.9.1 and use Quinn

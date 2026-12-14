@@ -1,5 +1,7 @@
 # Developer reference
 
+The laboratory application module re-exports the pinned ANP client and key-provider contract for trusted deployment composition. Reconnection does not authorize a request; each operation still requires current admission and one-use grants.
+
 `mh_sdk::worker::workflow::application::exchange_validated` invokes the supplied response validator before ANP receipt acknowledgement. A rejected response drops the stream and closes the uncertain session; callers remain responsible for their own independent authorization and result verification.
 
 Rust edition 2021. `unsafe_code` is forbidden. Clippy `all` is denied.

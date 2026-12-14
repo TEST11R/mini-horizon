@@ -14,8 +14,8 @@ use amf_core::{
 };
 pub use mh_anp::routing::OpenRoute;
 pub use mh_anp::{
-    ApplicationClientSession, ApplicationRoute, ApplicationServerSession, ApplicationStreamGrant,
-    MAX_APPLICATION_BYTES, MAX_APPLICATION_CHUNK,
+    ApplicationClient, ApplicationClientSession, ApplicationRoute, ApplicationServerSession,
+    ApplicationStreamGrant, KeyProvider, MAX_APPLICATION_BYTES, MAX_APPLICATION_CHUNK,
 };
 use std::{path::Path, time::Duration};
 

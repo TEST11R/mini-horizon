@@ -27,23 +27,25 @@ async fn validate_before_ack() {
     let server_id = identity("server");
     let client_pin = client_id.pin();
     let server_pin = server_id.pin();
-    for accept in [true, false] {
-        let server = ApplicationServer::bind(
-            "127.0.0.1:0".parse().unwrap(),
-            tls("server"),
-            server_id.clone(),
-            client_pin,
-        )
-        .unwrap();
-        let client = ApplicationClient::new(
-            "127.0.0.1:0".parse().unwrap(),
-            server.local_addr().unwrap(),
-            "localhost".into(),
-            tls("client"),
-            client_id.clone(),
-            server_pin,
-        )
-        .unwrap();
+    let server = ApplicationServer::bind(
+        "127.0.0.1:0".parse().unwrap(),
+        tls("server"),
+        server_id.clone(),
+        client_pin,
+    )
+    .unwrap();
+    let client = ApplicationClient::new(
+        "127.0.0.1:0".parse().unwrap(),
+        server.local_addr().unwrap(),
+        "localhost".into(),
+        tls("client"),
+        client_id.clone(),
+        server_pin,
+    )
+    .unwrap();
+    // A failed exchange closes its session; a later new request reconnects
+    // through the same pinned client, with a distinct one-use grant.
+    for accept in [false, true] {
         let (incoming, outgoing) = tokio::join!(server.accept(), client.connect());
         let (mut incoming, mut outgoing) = (incoming.unwrap(), outgoing.unwrap());
         let nonce = [if accept { 1 } else { 2 }; 16];
