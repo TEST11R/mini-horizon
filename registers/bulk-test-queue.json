@@ -16,7 +16,7 @@
       ],
       "environment": "Linux x86_64 isolated lab with pinned ANP identities and pre-enrolled SSDB tables",
       "status": "pending",
-      "development": "Recovered source exactly matches srv22075 composition; AMF pinned to 11e70ad36e7e586ab9de1e8e9dd64447a3575960. Previously recorded focused laboratory evidence is not production qualification. Standalone AMF storage tests could not resolve redb in the offline combined registry; integration checks remain pending."
+      "development": "Recovered source exactly matches srv22075 composition; AMF pinned to 11e70ad36e7e586ab9de1e8e9dd64447a3575960. Previously recorded focused laboratory evidence is not production qualification. Standalone AMF storage tests could not resolve redb in the offline combined registry; integration checks remain pending. Isolated composition on srv22075: `cargo test --locked --offline -p mh-amf --lib` passed 7 tests with local path dependencies matching the recovered AMF source; Git-pinned clean-checkout resolution and cross-host tests remain pending."
     },
     {
       "id": "MH-APPLICATION-REPORT-DURABLE-DELIVERY",
