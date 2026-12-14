@@ -22,11 +22,29 @@ async fn main() -> ExitCode {
                     return ExitCode::from(2);
                 }
             };
+            if !addr.ip().is_loopback() {
+                eprintln!("serve requires a loopback socket address");
+                return ExitCode::from(2);
+            }
+            let listener = match tokio::net::TcpListener::bind(addr).await {
+                Ok(listener) => listener,
+                Err(err) => {
+                    eprintln!("serve failed: {err}");
+                    return ExitCode::from(2);
+                }
+            };
+            let actual_addr = match listener.local_addr() {
+                Ok(addr) => addr,
+                Err(err) => {
+                    eprintln!("serve failed: {err}");
+                    return ExitCode::from(2);
+                }
+            };
             let plane = Arc::new(Mutex::new(ControlPlane::default()));
             let mut stdout = io::stdout();
-            writeln!(stdout, "listening {addr} checkpoint {CHECKPOINT}").unwrap();
+            writeln!(stdout, "listening {actual_addr} checkpoint {CHECKPOINT}").unwrap();
             stdout.flush().unwrap();
-            if let Err(err) = mh_central::listen(addr, plane).await {
+            if let Err(err) = mh_central::listen_on(listener, plane).await {
                 eprintln!("serve failed: {err:?}");
                 return ExitCode::from(2);
             }
