@@ -19,7 +19,8 @@
         "--ignored"
       ],
       "environment": "isolated ANP identities and loopback laboratory",
-      "status": "pending"
+      "status": "pending",
+      "development": "On srv22075, the isolated loopback test `validated_exchange --ignored` passed for accepted and rejected responses; the server received no acknowledgement after rejection. The Bridge integration and cross-host qualification remain pending."
     },
     {
       "id": "MH-VPS-SDK-RECOVERY-20261214",
