@@ -5,6 +5,15 @@
 use super::*;
 use crate::worker::WorkerConnection;
 use tokio::sync::{mpsc, oneshot, watch};
+use crate::{
+    mcp_connectors::{ConnectorKey, Session},
+    mcp_dispatch::CurrentPrincipal,
+    mcp_gateway::ConnectorCatalogue,
+};
+use amf_core::{
+    mcp_dispatch_executor::GuardedMcpHttpExecutor,
+    mcp_http_server::{McpHttpCancellation, McpHttpToolExecutor},
+};
 
 pub const MAX_PENDING_WORKFLOW_STEPS: usize = 8;
 const MAX_STEPS_PER_LINK: usize = 64;
@@ -55,9 +64,141 @@ impl GrantedWorkflowStep {
 /// placing a job or producing its exact AMF grant. Every new transport gets
 /// a different queue, so work from a retired generation cannot be replayed
 /// automatically on a replacement connection.
-pub struct WorkflowLink<'a> {
+pub struct ApplicationLink<'a, W> {
     pub session: WorkerSession<'a>,
-    pub jobs: mpsc::Sender<GrantedWorkflowStep>,
+    pub jobs: mpsc::Sender<W>,
+}
+pub type WorkflowLink<'a> = ApplicationLink<'a, GrantedWorkflowStep>;
+pub type McpLink<'a, U> = ApplicationLink<'a, GrantedMcpCall<U>>;
+
+/// An exact local grant for an MCP call on an already claimed placement.
+/// The principal adapter must independently reauthenticate the original caller
+/// and resolve the current connector credential revision on every check.
+pub struct GrantedMcpCall<U> {
+    pub placement: Placement,
+    pub open: Frame,
+    pub caller: String,
+    pub nonce: [u8; 16],
+    pub policy_revision: u64,
+    pub payload: Vec<u8>,
+    pub key: ConnectorKey,
+    pub connector: Session,
+    pub authentication: U,
+    pub cancellation: McpHttpCancellation,
+    pub outcome: oneshot::Sender<Result<(), ApplicationError>>,
+}
+
+pub fn mcp_link_queue<'a, U>() -> (
+    mpsc::Sender<McpLink<'a, U>>,
+    mpsc::Receiver<McpLink<'a, U>>,
+) {
+    mpsc::channel(1)
+}
+
+trait WorkItem {
+    fn valid(&self) -> bool;
+    fn finish(self, result: Result<(), ApplicationError>) -> bool;
+}
+
+impl WorkItem for GrantedWorkflowStep {
+    fn valid(&self) -> bool { self.valid() }
+    fn finish(mut self, result: Result<(), ApplicationError>) -> bool {
+        self.caller_credential.fill(0);
+        self.outcome.send(result).is_ok()
+    }
+}
+
+impl<U> WorkItem for GrantedMcpCall<U> {
+    fn valid(&self) -> bool {
+        !self.outcome.is_closed()
+            && !self.cancellation.is_cancelled()
+            && self.nonce != [0; 16]
+            && self.policy_revision != 0
+            && self.payload.len() <= MAX_APPLICATION_BYTES
+            && self.open.open_route().is_ok_and(|route| {
+                route.service == "mcp" && route.operation == "tools/call"
+                    && route.capability == self.nonce.as_slice()
+            })
+    }
+    fn finish(self, result: Result<(), ApplicationError>) -> bool {
+        self.outcome.send(result).is_ok()
+    }
+}
+
+trait WorkDispatch<W> {
+    async fn execute(
+        &self, transport: &mut ApplicationServerSession,
+        runtime: &Mutex<Runtime>, generations: &WorkerGenerations,
+        clock: &dyn WorkflowClock, session: WorkerSession<'_>, work: &mut W,
+    ) -> Result<(), ApplicationError>;
+}
+
+struct WorkflowDispatch<'a, 's, A, B, W, G, H, T> {
+    lab: &'a LaboratoryWorkflow,
+    services: &'a WorkflowDispatchServices<'s, A, B, W, G, H>,
+    authority: &'a T,
+    worker_credential: &'a [u8],
+}
+
+impl<A, B, W, G, H, T> WorkDispatch<GrantedWorkflowStep>
+    for WorkflowDispatch<'_, '_, A, B, W, G, H, T>
+where
+    A: PrincipalAuthenticator, B: BackendAuthorizer, W: WriteApprover,
+    G: DestinationGuard, H: IdempotentWorkflowAdapter, T: WorkflowWorkerAuthenticator,
+{
+    async fn execute(
+        &self, transport: &mut ApplicationServerSession,
+        runtime: &Mutex<Runtime>, generations: &WorkerGenerations,
+        clock: &dyn WorkflowClock, session: WorkerSession<'_>, work: &mut GrantedWorkflowStep,
+    ) -> Result<(), ApplicationError> {
+        let custody = WorkerCustody {
+            runtime, placement: &work.placement, session, clock, generations,
+        };
+        let destination = WorkerDestination {
+            custody: &custody, destination: self.services.destination_guard,
+            grants: self.lab.grants().as_durable(),
+            open: &work.open, invocation: work.invocation(),
+        };
+        destination.serve_laboratory_step(
+            transport, self.lab, self.services, self.authority, self.worker_credential,
+            &work.caller_credential, &work.run, &work.step, work.lease_seconds,
+        ).await
+    }
+}
+
+struct McpDispatch<'a, P, A, B, W, G, D, H> {
+    lab: &'a LaboratoryWorkflow,
+    catalogue: &'a ConnectorCatalogue,
+    guard: &'a G,
+    executor: &'a GuardedMcpHttpExecutor<P, A, B, W, D, H>,
+}
+impl<P, A, B, W, G, D, H, U> WorkDispatch<GrantedMcpCall<U>>
+    for McpDispatch<'_, P, A, B, W, G, D, H>
+where
+    G: DestinationGuard, U: CurrentPrincipal,
+    GuardedMcpHttpExecutor<P, A, B, W, D, H>: McpHttpToolExecutor,
+{
+    async fn execute(
+        &self, transport: &mut ApplicationServerSession,
+        runtime: &Mutex<Runtime>, generations: &WorkerGenerations,
+        clock: &dyn WorkflowClock, session: WorkerSession<'_>, work: &mut GrantedMcpCall<U>,
+    ) -> Result<(), ApplicationError> {
+        let custody = WorkerCustody {
+            runtime, placement: &work.placement, session, clock, generations,
+        };
+        let destination = WorkerDestination {
+            custody: &custody, destination: self.guard, grants: self.lab.grants().as_durable(),
+            open: &work.open,
+            invocation: WorkerInvocation {
+                caller: &work.caller, service: "mcp", nonce: work.nonce,
+                policy_revision: work.policy_revision, payload: &work.payload,
+            },
+        };
+        destination.serve_laboratory_mcp(
+            transport, self.lab, self.catalogue, &work.key, &work.connector,
+            &mut work.authentication, self.executor, &work.cancellation,
+        ).await
+    }
 }
 
 pub fn workflow_link_queue<'a>() -> (
@@ -86,7 +227,7 @@ pub async fn serve_workflow_until_stopped<'a, P, A, B, W, G, H, T>(
     authority: &T,
     worker_credential: &[u8],
     links: mpsc::Sender<WorkflowLink<'a>>,
-    mut stop: watch::Receiver<bool>,
+    stop: watch::Receiver<bool>,
 ) -> Result<u64, ApplicationError>
 where
     P: KeyProvider + Send + Sync + 'static,
@@ -97,12 +238,66 @@ where
     H: IdempotentWorkflowAdapter,
     T: WorkflowWorkerAuthenticator,
 {
+    serve_links(
+        server, runtime, generations, initial, services.clock, authority,
+        worker_credential, links, stop,
+        &WorkflowDispatch { lab, services, authority, worker_credential },
+    ).await
+}
+
+/// Persistent MCP destination uses the same exact worker admission and
+/// retirement path as workflow execution. No MCP discovery, credential or
+/// grant is inferred from the network request.
+#[allow(clippy::too_many_arguments)]
+pub async fn serve_mcp_until_stopped<'a, P, E, A, B, W, G, D, H, T, U>(
+    server: &ApplicationServer<P>,
+    runtime: &'a Mutex<Runtime>,
+    generations: &'a WorkerGenerations,
+    initial: WorkerSession<'a>,
+    clock: &'a dyn WorkflowClock,
+    lab: &LaboratoryWorkflow,
+    catalogue: &ConnectorCatalogue,
+    guard: &G,
+    executor: &GuardedMcpHttpExecutor<E, A, B, W, D, H>,
+    authority: &T,
+    worker_credential: &[u8],
+    links: mpsc::Sender<McpLink<'a, U>>,
+    stop: watch::Receiver<bool>,
+) -> Result<u64, ApplicationError>
+where
+    P: KeyProvider + Send + Sync + 'static,
+    G: DestinationGuard, T: WorkflowWorkerAuthenticator, U: CurrentPrincipal,
+    GuardedMcpHttpExecutor<E, A, B, W, D, H>: McpHttpToolExecutor,
+{
+    serve_links(
+        server, runtime, generations, initial, clock, authority, worker_credential,
+        links, stop, &McpDispatch { lab, catalogue, guard, executor },
+    ).await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn serve_links<'a, P, T, W, D>(
+    server: &ApplicationServer<P>,
+    runtime: &'a Mutex<Runtime>,
+    generations: &'a WorkerGenerations,
+    initial: WorkerSession<'a>,
+    clock: &'a dyn WorkflowClock,
+    authority: &T,
+    worker_credential: &[u8],
+    links: mpsc::Sender<ApplicationLink<'a, W>>,
+    mut stop: watch::Receiver<bool>,
+    dispatch: &D,
+) -> Result<u64, ApplicationError>
+where
+    P: KeyProvider + Send + Sync + 'static,
+    T: WorkflowWorkerAuthenticator,
+    W: WorkItem, D: WorkDispatch<W>,
+{
     if initial.generation != 0 || links.max_capacity() != 1
         || !(16..=4096).contains(&worker_credential.len())
     {
         return Err(Denied);
     }
-    let clock = services.clock;
     let mut completed = 0u64;
     loop {
         if stopped(&stop) || links.is_closed() {
@@ -133,7 +328,7 @@ where
         let result: Result<(), ApplicationError> = async {
             let session = connection.current_session().map_err(|_| Custody)?;
             let (jobs, mut pending) = mpsc::channel(MAX_PENDING_WORKFLOW_STEPS);
-            links.try_send(WorkflowLink { session, jobs }).map_err(|_| Custody)?;
+            links.try_send(ApplicationLink { session, jobs }).map_err(|_| Custody)?;
             for _ in 0..MAX_STEPS_PER_LINK {
                 if stopped(&stop) || links.is_closed() {
                     return Ok(());
@@ -149,38 +344,23 @@ where
                     _ => return Ok(()), // rotate idle or retired link
                 };
                 if stopped(&stop) || links.is_closed() {
-                    let _ = work.outcome.send(Err(Denied));
+                    let _ = work.finish(Err(Denied));
                     return Ok(());
                 }
                 if !work.valid() {
-                    let _ = work.outcome.send(Err(Denied));
+                    let _ = work.finish(Err(Denied));
                     return Err(Denied);
                 }
                 let result = async {
                     connection.heartbeat(authority, worker_credential).map_err(|_| Custody)?;
                     let session = connection.current_session().map_err(|_| Custody)?;
-                    let custody = WorkerCustody {
-                        runtime, placement: &work.placement, session, clock, generations,
-                    };
-                    let destination = WorkerDestination {
-                        custody: &custody,
-                        destination: services.destination_guard,
-                        grants: lab.grants().as_durable(),
-                        open: &work.open,
-                        invocation: work.invocation(),
-                    };
-                    // No select around this admitted operation: stop may
-                    // retire the next admission, never drop a claimed step.
-                    destination.serve_laboratory_step(
-                        &mut transport, lab, services, authority, worker_credential,
-                        &work.caller_credential, &work.run, &work.step, work.lease_seconds,
+                    // Do not cancel an admitted operation on shutdown.
+                    dispatch.execute(
+                        &mut transport, runtime, generations, clock, session, &mut work,
                     ).await
                 }.await;
-                // Drop credentials after the one operation. Do not include
-                // them in an outcome or retain the grant for reconnect.
-                work.caller_credential.fill(0);
                 let success = result.is_ok();
-                if work.outcome.send(result).is_err() || !success {
+                if !work.finish(result) || !success {
                     return Err(Transport);
                 }
                 completed = completed.checked_add(1).ok_or(Custody)?;
@@ -207,6 +387,9 @@ mod tests {
         let (tx, rx) = workflow_link_queue();
         assert_eq!(tx.max_capacity(), 1);
         assert_eq!(rx.max_capacity(), 1);
+        let (mcp_tx, mcp_rx) = mcp_link_queue::<()>();
+        assert_eq!(mcp_tx.max_capacity(), 1);
+        assert_eq!(mcp_rx.max_capacity(), 1);
         let (stop, stopped_rx) = watch::channel(false);
         assert!(!stopped(&stopped_rx));
         stop.send(true).unwrap();

@@ -3,7 +3,7 @@
 use super::*;
 
 mod service;
-pub use service::{serve_workflow_until_stopped, workflow_link_queue, GrantedWorkflowStep, WorkflowLink, MAX_PENDING_WORKFLOW_STEPS};
+pub use service::{serve_workflow_until_stopped, workflow_link_queue, GrantedWorkflowStep, WorkflowLink, serve_mcp_until_stopped, mcp_link_queue, GrantedMcpCall, McpLink, ApplicationLink, MAX_PENDING_WORKFLOW_STEPS};
 use amf_core::{
     dispatch::{BackendAuthorizer, PrincipalAuthenticator, WriteApprover},
     workflow_dispatch::{

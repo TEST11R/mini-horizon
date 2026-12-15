@@ -5,6 +5,12 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-PERSISTENT-MCP-DESTINATION",
+      "status": "pending",
+      "work": "Compile shared worker lifecycle and exact guarded MCP destination; verify live independently granted repeated calls, token and connector revocation, shutdown and result uncertainty. Wire actual owner and service startup.",
+      "source_revision": "16aecf1dec712f1bdb0abd3a3012156498a3fecf"
+    },
+    {
       "id": "MH-PERSISTENT-WORKFLOW-DESTINATION",
       "work": "Compile and exercise persistent independently approved workflow service with two exact grants, durable generation replacement, idle reconnect, stop drainage and denied or lost result handling using the real ANP/SSDB fixture. Wire actual owner and deployment providers to executable; do not open production gates.",
       "status": "pending",
