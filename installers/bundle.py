@@ -164,6 +164,43 @@ def signed_inputs(executable, source, key, expected):
     return manifest(raw, expected, True), raw, sig
 
 
+def select_release(executable, root, key, expected, target):
+    """Select an installed release for the next start, with compare-and-swap."""
+    root = protected_directory(root)
+    info = root.stat()
+    if info.st_uid != os.geteuid() or info.st_mode & 0o077:
+        raise ValueError("private caller-owned release directory required")
+    key = regular(key)
+    if key.is_relative_to(root):
+        raise ValueError("independently stored verification key required")
+    target = revision(target)
+    expected = None if expected == "none" else revision(expected)
+    current = root / "current"
+    fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            active = revision(os.readlink(current))
+        except FileNotFoundError:
+            active = None
+        if active not in (expected, target):
+            raise ValueError("selected revision differs from expected revision")
+        prefix = protected_directory(root / target)
+        doc, _, _ = signed_inputs(executable, prefix, key, target)
+        verify_files(prefix, doc)
+        if active != target:
+            with tempfile.TemporaryDirectory(prefix=".horizon-selection-", dir=root) as tmp:
+                candidate = Path(tmp) / "current"
+                candidate.symlink_to(target)
+                os.replace(candidate, current)
+        try:
+            os.fsync(fd)
+        except OSError as exc:
+            raise RuntimeError("selection durability uncertain; repeat the exact selection") from exc
+    finally:
+        os.close(fd)
+
+
 def publish(executable, source, dest, key, expected, packing):
     source = protected_directory(source)
     dest = Path(dest).absolute()
@@ -218,11 +255,20 @@ def main():
             p.add_argument("destination", type=Path)
         p.add_argument("key", type=Path, help="private signing key for pack; independent public key otherwise")
         p.add_argument("--revision", required=True)
+    select = sub.add_parser("select", help="select an installed release for the next lab start")
+    select.add_argument("root", type=Path, help="private directory containing signed revision slots")
+    select.add_argument("key", type=Path, help="independent public verification key")
+    select.add_argument("--expected", required=True, help="current revision, or 'none' for first selection")
+    select.add_argument("--revision", required=True, help="revision to select")
     args = parser.parse_args()
     try:
         if os.uname().sysname != "Linux" or os.uname().machine != "x86_64" or os.geteuid() == 0:
             raise ValueError("Linux x86_64 and dedicated non-root account required")
         executable = regular(args.openssl.resolve(strict=True))
+        if args.command == "select":
+            select_release(executable, args.root, args.key, args.expected, args.revision)
+            print("Signed Mini Horizon laboratory release selected for the next start:", args.revision)
+            return 0
         source = protected_directory(args.source)
         if args.command == "verify":
             key = regular(args.key)

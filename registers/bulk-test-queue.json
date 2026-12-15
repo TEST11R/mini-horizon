@@ -5,6 +5,14 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-SIGNED-RELEASE-ROLLBACK-LIFECYCLE",
+      "work": "Exercise signed revision selection and rollback with real built artifacts, a stopped disposable service and separate persistent state.",
+      "status": "pending",
+      "command": ["python3", "-B", "installers/bundle.py", "select"],
+      "environment": "isolated non-root Linux x86_64, OpenSSL 3.5+, two verified release slots",
+      "source_revision": "parent a279de07a51b1201a284710e3fe9b363e5f6d39e plus signed release selection"
+    },
+    {
       "id": "MH-DURABLE-GUARD-COMPOSITION-20261214",
       "work": "Verify worker admission consumes canonical durable AMF grants exactly once, rechecks destination and worker custody, and preserves refusal on disconnection and expiry.",
       "status": "pending",

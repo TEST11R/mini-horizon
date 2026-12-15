@@ -85,6 +85,27 @@ This is a signed distribution entry point, not a claim that a native release
 has already been built, signed or published. OpenSSL 3.5+ must be provisioned
 from an independently trusted source on systems with an older version.
 
+### Signed release selection and rollback
+
+Create a dedicated mode-0700 directory for the installed revisions and keep
+the public key and runtime state outside it. Install each signed bundle into
+its own full-revision slot before selecting it.
+
+```sh
+python3 -B installers/bundle.py install OLD_BUNDLE RELEASES/OLD_SHA TRUSTED_PUBLIC_KEY_PEM --revision OLD_SHA
+python3 -B installers/bundle.py select RELEASES TRUSTED_PUBLIC_KEY_PEM --expected none --revision OLD_SHA
+python3 -B installers/bundle.py install NEW_BUNDLE RELEASES/NEW_SHA TRUSTED_PUBLIC_KEY_PEM --revision NEW_SHA
+python3 -B installers/bundle.py select RELEASES TRUSTED_PUBLIC_KEY_PEM --expected OLD_SHA --revision NEW_SHA
+```
+
+The command verifies the selected slot's signature and executable digests,
+then atomically switches `RELEASES/current` under the same lock as bundle
+installation. Stop the managed processes before switching and use the chosen
+revision's binaries for the next start. For rollback, reverse the two revision
+arguments. Keep both slots and a compatible state backup. Selection does not
+start services, migrate persistent data, or certify cross-revision state
+compatibility. Repeat the exact command if publication durability is uncertain.
+
 ### Multiple reports over one authenticated application session
 
 Use the existing peer executable, without any new service. In a private local

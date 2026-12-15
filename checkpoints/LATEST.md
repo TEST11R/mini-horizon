@@ -1,5 +1,13 @@
 # Latest checkpoint
 
+Signed laboratory revision selection now verifies the installed slot before
+changing `current` and supports explicit rollback to a retained slot. On
+non-root Linux x86_64 with OpenSSL 3.5.7, an ML-DSA-65-signed disposable
+fixture passed first selection, upgrade, exact retry, stale-selection refusal,
+tampered-target refusal, and rollback from a damaged active slot. The fixture
+used synthetic executables. Service restart and real-binary qualification
+remain in the bulk test queue.
+
 The laboratory application module re-exports the pinned ANP client and key-provider contract for trusted deployment composition. Reconnection does not authorize a request; each operation still requires current admission and one-use grants.
 
 `mh_sdk::worker::workflow::application::exchange_validated` invokes the supplied response validator before ANP receipt acknowledgement. A rejected response drops the stream and closes the uncertain session; callers remain responsible for their own independent authorization and result verification.
