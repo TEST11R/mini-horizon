@@ -26,6 +26,44 @@ impl WorkerGenerations {
         Self { store, application }
     }
 
+    fn key(&self, tenant: &BoundedName, worker: &BoundedName) -> String {
+        format!(
+            "mh/worker-generation/v1/{}/{}/{}",
+            self.application.as_str(),
+            tenant.as_str(),
+            worker.as_str()
+        )
+    }
+
+    fn decode(raw: &[u8]) -> Result<u64, StoreError> {
+        let value = u64::from_be_bytes(raw.try_into().map_err(|_| StoreError::Corrupt)?);
+        if value == 0 {
+            return Err(StoreError::Corrupt);
+        }
+        Ok(value)
+    }
+
+    /// Check that a previously admitted connection still owns the stored
+    /// generation. Absence, corruption and supersession are not authorization.
+    pub fn require_current(
+        &self,
+        tenant: &BoundedName,
+        worker: &BoundedName,
+        generation: u64,
+    ) -> Result<(), StoreError> {
+        if generation == 0 {
+            return Err(StoreError::InvalidKey);
+        }
+        let raw = self
+            .store
+            .get(&self.key(tenant, worker))?
+            .ok_or(StoreError::Conflict)?;
+        if Self::decode(&raw)? != generation {
+            return Err(StoreError::Conflict);
+        }
+        Ok(())
+    }
+
     /// Reserve a strictly newer generation. On an uncertain commit callers
     /// must abandon this generation and authenticate a later connection.
     pub fn claim(
@@ -37,20 +75,10 @@ impl WorkerGenerations {
         if generation == 0 {
             return Err(StoreError::InvalidKey);
         }
-        let key = format!(
-            "mh/worker-generation/v1/{}/{}/{}",
-            self.application.as_str(),
-            tenant.as_str(),
-            worker.as_str()
-        );
+        let key = self.key(tenant, worker);
         let previous = self.store.get(&key)?;
         if let Some(raw) = &previous {
-            let current =
-                u64::from_be_bytes(raw.as_slice().try_into().map_err(|_| StoreError::Corrupt)?);
-            if current == 0 {
-                return Err(StoreError::Corrupt);
-            }
-            if generation <= current {
+            if generation <= Self::decode(raw)? {
                 return Err(StoreError::Conflict);
             }
         }
@@ -82,6 +110,31 @@ mod tests {
         assert_eq!(store.claim(&tenant, &worker, 3), Err(StoreError::Conflict));
         assert_eq!(store.claim(&tenant, &worker, 5), Ok(()));
         assert_eq!(store.claim(&name("second"), &worker, 1), Ok(()));
+    }
+
+    #[test]
+    fn current_generation_does_not_accept_missing_or_superseded_records() {
+        let name = |value| BoundedName::parse(value).unwrap();
+        let store = WorkerGenerations::from_store(Box::new(MemoryKvStore::default()), name("app"));
+        let tenant = name("first");
+        let other = name("second");
+        let worker = name("worker");
+        assert_eq!(
+            store.require_current(&tenant, &worker, 1),
+            Err(StoreError::Conflict)
+        );
+        store.claim(&tenant, &worker, 1).unwrap();
+        assert_eq!(store.require_current(&tenant, &worker, 1), Ok(()));
+        assert_eq!(
+            store.require_current(&other, &worker, 1),
+            Err(StoreError::Conflict)
+        );
+        store.claim(&tenant, &worker, 2).unwrap();
+        assert_eq!(
+            store.require_current(&tenant, &worker, 1),
+            Err(StoreError::Conflict)
+        );
+        assert_eq!(store.require_current(&tenant, &worker, 2), Ok(()));
     }
 
     #[test]

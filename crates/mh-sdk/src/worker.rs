@@ -30,7 +30,14 @@ pub struct WorkerSession<'a> {
 pub struct AuthenticatedWorkerSession<'a> {
     session: WorkerSession<'a>,
     clock: &'a dyn WorkflowClock,
-    generation_claimed: bool,
+    generation_authority: GenerationAuthority,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum GenerationAuthority {
+    Unchecked,
+    Claimed,
+    Confirmed,
 }
 
 impl<'a> AuthenticatedWorkerSession<'a> {
@@ -53,7 +60,7 @@ impl<'a> AuthenticatedWorkerSession<'a> {
         Ok(Self {
             session,
             clock,
-            generation_claimed: false,
+            generation_authority: GenerationAuthority::Unchecked,
         })
     }
 
@@ -76,7 +83,30 @@ impl<'a> AuthenticatedWorkerSession<'a> {
         generations
             .claim(&tenant, &worker, session.generation)
             .map_err(|_| WorkError::DestinationDenied)?;
-        verified.generation_claimed = true;
+        verified.generation_authority = GenerationAuthority::Claimed;
+        Ok(verified)
+    }
+
+    /// Check fresh identity and the stored generation outside the scheduler
+    /// lock. This proof is for heartbeat refresh, not connection admission.
+    pub fn verify_current_generation<A: WorkflowWorkerAuthenticator>(
+        session: WorkerSession<'a>,
+        authority: &A,
+        credential: &[u8],
+        clock: &'a dyn WorkflowClock,
+        generations: &WorkerGenerations,
+    ) -> Result<Self, WorkError> {
+        let mut verified = Self::verify(session, authority, credential, clock)?;
+        if verified.session.now >= verified.session.authorized_until {
+            return Err(WorkError::DestinationDenied);
+        }
+        let tenant =
+            BoundedName::parse(session.tenant).map_err(|_| WorkError::DestinationDenied)?;
+        let worker = BoundedName::parse(session.agent).map_err(|_| WorkError::DestinationDenied)?;
+        generations
+            .require_current(&tenant, &worker, session.generation)
+            .map_err(|_| WorkError::DestinationDenied)?;
+        verified.generation_authority = GenerationAuthority::Confirmed;
         Ok(verified)
     }
 
@@ -145,23 +175,26 @@ impl WorkerLink {
 
 impl Runtime {
     /// Admit a connection only after independent authentication and a durable
-    /// generation claim. Fresh authentication alone is sufficient for a
-    /// heartbeat on an already admitted connection, not for a new connection.
+    /// generation claim. Checking an existing claim cannot admit a new connection.
     pub fn connect_authenticated_worker(
         &mut self,
         session: AuthenticatedWorkerSession<'_>,
     ) -> Result<(), WorkError> {
-        if !session.generation_claimed {
+        if session.generation_authority != GenerationAuthority::Claimed {
             return Err(WorkError::DestinationDenied);
         }
         self.connect_worker(session.current()?)
     }
 
-    /// Refresh liveness after a new authentication for this worker generation.
+    /// Refresh liveness after fresh authentication and a current stored
+    /// generation check. A claim used to admit a connection is not a heartbeat.
     pub fn authenticated_worker_heartbeat(
         &mut self,
         session: AuthenticatedWorkerSession<'_>,
     ) -> Result<(), WorkError> {
+        if session.generation_authority != GenerationAuthority::Confirmed {
+            return Err(WorkError::DestinationDenied);
+        }
         self.worker_heartbeat(session.current()?)
     }
 
@@ -546,6 +579,26 @@ mod tests {
         runtime
             .connect_authenticated_worker(persistent_auth(next, &[1; 16]).unwrap())
             .unwrap();
+        let heartbeat_auth = |s| {
+            AuthenticatedWorkerSession::verify_current_generation(
+                s,
+                &authority,
+                &[1; 16],
+                &clock,
+                &generations,
+            )
+        };
+        assert!(heartbeat_auth(session).is_err());
+        assert!(runtime
+            .authenticated_worker_heartbeat(auth(next).unwrap())
+            .is_err());
+        clock.0.set(11);
+        runtime
+            .authenticated_worker_heartbeat(heartbeat_auth(next).unwrap())
+            .unwrap();
+        assert!(runtime
+            .connect_authenticated_worker(heartbeat_auth(next).unwrap())
+            .is_err());
         let (mut restarted, _) = fixture();
         assert!(persistent_auth(next, &[1; 16]).is_err());
         assert!(matches!(
@@ -564,19 +617,17 @@ mod tests {
                 .unwrap(),
             )
             .unwrap();
-        assert!(runtime
-            .authenticated_worker_heartbeat(auth(session).unwrap())
-            .is_err());
-        clock.0.set(11);
-        runtime
-            .authenticated_worker_heartbeat(auth(next).unwrap())
-            .unwrap();
+        // A different runtime has now reserved and admitted generation 5.
+        // Fresh identity alone no longer authorizes the old generation.
+        assert!(auth(next).is_ok());
+        assert!(heartbeat_auth(next).is_err());
+        let newer = WorkerSession { generation: 5, ..next };
         authority.0.set(false);
-        assert!(auth(next).is_err());
+        assert!(heartbeat_auth(newer).is_err());
         authority.0.set(true);
-        let expired = auth(next).unwrap();
+        let expired = heartbeat_auth(newer).unwrap();
         clock.0.set(15);
-        assert!(runtime.authenticated_worker_heartbeat(expired).is_err());
+        assert!(restarted.authenticated_worker_heartbeat(expired).is_err());
     }
 
     #[test]
