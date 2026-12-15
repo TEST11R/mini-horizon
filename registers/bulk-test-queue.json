@@ -6,7 +6,7 @@
   "pending": [
     {
       "id": "MH-WORKER-RETIRED-QUEUE-RESULT",
-      "status": "pending",
+      "status": "focused_passed",
       "work": "Verify that every admitted but unstarted workflow or MCP item receives an explicit denied outcome when its authenticated worker link retires; confirm no item crosses a new generation.",
       "command": [
         "cargo",
@@ -18,8 +18,8 @@
         "retirement_denies_every_queued_step"
       ],
       "environment": "srv22075 pinned Rust 1.89 and existing Cargo cache",
-      "source_revision": "working tree based on 3e5fa9be8d63a1b0141cce762ea97fee50555f58",
-      "evidence": "source changed; compile and test pending"
+      "source_revision": "d07194895fb2938b3c6c16d7e94777e0870bab69",
+      "evidence": "srv22075 /data/arcum-lab/terminal-runtime-check.L3cZAHhp/mh-retired-queue-test.exit = 0; log: 1 actual test passed, 0 failed, 0 ignored, 47 filtered out. Production workflow/MCP activation remains pending."
     },
     {
       "id": "MH-PERSISTENT-MCP-DESTINATION",
