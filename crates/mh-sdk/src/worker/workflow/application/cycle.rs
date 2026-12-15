@@ -227,11 +227,12 @@ async fn application_cycle(persistent: bool) {
             }
             stop.send(true).unwrap();
             outgoing.close();
+            link.session
         };
-        let (served, ()) = tokio::join!(service, owner);
+        let (served, retired) = tokio::join!(service, owner);
         assert_eq!(served.unwrap(), 2);
         assert!(runtime.lock().unwrap().place_worker_job(
-            s, "read", 0, BTreeSet::new(), 1,
+            WorkerSession { now: clock.now_unix(), ..retired }, "read", 0, BTreeSet::new(), 1,
         ).is_err());
         return;
     }
