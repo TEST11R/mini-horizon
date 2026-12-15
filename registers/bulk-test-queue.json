@@ -5,6 +5,20 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-TRUSTED-APPLICATION-CLIENT-PROVISIONING",
+      "work": "Compile the configured client helper and verify exact local identity mismatch, distinct peer pins, protected TLS and deferred dispatch. Exercise through the real Terminal startup composition.",
+      "status": "pending",
+      "command": [
+        "cargo",
+        "check",
+        "--locked",
+        "-p",
+        "mh-sdk"
+      ],
+      "environment": "srv22075 pinned Rust and independently provisioned ANP identities",
+      "source_revision": "parent c8c5bbb plus configured application client helper"
+    },
+    {
       "id": "MH-APPLICATION-SERVER-CONSUMER-EXPORT",
       "work": "Compile pinned SDK consumer server re-export and exercise independently configured persistent destination listener in the Terminal integration candidate.",
       "status": "pending",
@@ -16,7 +30,8 @@
         "mh-sdk"
       ],
       "environment": "authorized pinned Rust lab",
-      "source_revision": "parent a54b18a plus existing ANP server re-export"
+      "source_revision": "parent a54b18a plus existing ANP server re-export",
+      "evidence": "c8c5bbb: 12 passed, 0 failed, 4 ignored; build and worker suite exit 0 on srv22075; live service not qualified."
     },
     {
       "id": "MH-WORKER-ENROLLMENT-BEFORE-CAS",
@@ -33,7 +48,8 @@
         "worker"
       ],
       "environment": "srv22075 isolated pinned Rust lab",
-      "source_revision": "parent 09a424a plus preflight before generation allocation"
+      "source_revision": "parent 09a424a plus preflight before generation allocation",
+      "evidence": "c8c5bbb: 12 passed, 0 failed, 4 ignored; build and worker suite exit 0 on srv22075; live service not qualified."
     },
     {
       "id": "MH-NATIVE-NEXT-WORKER-GENERATION",

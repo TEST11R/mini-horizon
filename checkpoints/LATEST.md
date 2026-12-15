@@ -1,5 +1,9 @@
 # Latest checkpoint
 
+Trusted consumer provisioning: `configured_application_client` opens the existing locally sealed ANP identity through a protected passphrase reader, checks the independently configured local and peer pins, loads the existing private TLS directory and builds the bounded application client without connecting. No new transport or execution authority. The SDK re-exports this helper for ordinary application startup. Compile and exact local identity fixture checks pending.
+
+Recovered native SDK test evidence at c8c5bbbd45314e6a0471fc9597d7bd2c87e6fe50 on srv22075: `cargo test --locked --offline -p mh-sdk --lib worker` exited 0, 12 passed, zero failed, four ignored, 29 filtered out. The enrollment-before-CAS checks and existing application-server export compile. Native application-cycle and production gates remain open.
+
 Re-export the existing pinned ANP ApplicationServer from the same SDK application boundary as ApplicationClient and ApplicationServerSession, so independently configured consumers can own a persistent destination listener without duplicating ANP or linking its internals. No new transport, grant or release permission.
 
 Worker admission now checks local registered tenant, Agent kind, credential, budget, control epoch and deadline after independent authentication but before durable generation allocation. The local admission check is repeated after CAS; an intervening revocation cannot admit a connection. No scheduler lock is held during storage or external Auth. The regression exercises stale credential, foreign tenant, invalid control epoch and explicit generation jumps without superseding a valid connection. M14 remains partial; no singleton MCP, execution or production gate changes. Compilation pending for this revision.

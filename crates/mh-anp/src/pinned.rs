@@ -15,6 +15,47 @@ use std::{future::Future, net::SocketAddr, sync::Arc, time::Duration};
 
 pub use anp_transport_quic::{DraftIdentity, TlsCredentials};
 
+/// Build the existing bounded application client from locally provisioned
+/// identity and exact peer configuration. No connection is attempted here.
+/// The caller must protect the passphrase reader and independently approve
+/// the local and remote endpoint pins. Production gates remain unchanged.
+pub fn configured_application_client(
+    local: SocketAddr,
+    peer: SocketAddr,
+    server_name: String,
+    identity_directory: &std::path::Path,
+    passphrase: impl std::io::Read,
+    local_pin: [u8; 48],
+    peer_pin: [u8; 48],
+) -> Result<crate::ApplicationClient<impl KeyProvider + Send + Sync + 'static>, TransportError> {
+    use anp_core::local::{
+        discovery::{Candidate, PeerDefinition, TransportKind},
+        EndpointId, SCHEMA_VERSION,
+    };
+    if local_pin == [0; 48] || peer_pin == [0; 48] || local_pin == peer_pin
+        || local.port() == 0 || peer.port() == 0 || local == peer
+        || server_name.is_empty() || server_name.len() > 253
+    {
+        return Err(TransportError::Configuration);
+    }
+    let identity = Arc::new(DraftIdentity::open_local(identity_directory, passphrase)?);
+    if identity.pin() != local_pin {
+        return Err(TransportError::Policy);
+    }
+    let tls = TlsCredentials::from_private_directory(&identity_directory.join("tls"))?;
+    let entry = |pin, address| PeerDefinition {
+        endpoint: EndpointId::from_pinned_bytes(pin),
+        candidates: vec![Candidate { priority: 1, transport: TransportKind::Quic, address }],
+    };
+    let peers = ConfiguredPeers::from_local_config(
+        SCHEMA_VERSION, vec![entry(local_pin, local), entry(peer_pin, peer)],
+    ).map_err(|_| TransportError::Configuration)?;
+    crate::ApplicationClient::configured(
+        &peers, local, peer, server_name, tls, identity, peer_pin,
+    )
+}
+
+
 /// Explicit loopback-only draft transport for a local operator. It performs
 /// the canonical pinned identity proof over real hybrid QUIC. It does not
 /// enable the reviewed configured transport, application streams or effects.
