@@ -1,5 +1,7 @@
 # Developer reference
 
+Worker operation custody now requires an independently supplied application-scoped `WorkerGenerations` store. Durable generation is checked before worker authorization and destination grant consumption, and again at workflow/MCP result disclosure boundaries; missing, superseded or unreadable generations fail closed without acquiring the scheduler lock for the store read. The native application-cycle fixture uses `MH_WORKER_GENERATIONS_CONNECTION` and a durable admission claim. Local visible-guest execution checks at start and result collection; it is still operator-only and the production ZERO gate remains closed. No claim of atomic cross-process revocation, production service startup or qualification. Compile and native runtime checks pending.
+
 The laboratory application module re-exports the pinned ANP client and key-provider contract for trusted deployment composition. Reconnection does not authorize a request; each operation still requires current admission and one-use grants.
 
 `mh_sdk::worker::workflow::application::exchange_validated` invokes the supplied response validator before ANP receipt acknowledgement. A rejected response drops the stream and closes the uncertain session; callers remain responsible for their own independent authorization and result verification.

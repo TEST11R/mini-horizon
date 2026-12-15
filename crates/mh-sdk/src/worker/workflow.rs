@@ -8,6 +8,8 @@ use amf_core::{
     workflow_runtime::WorkflowWorkerAuthenticator,
 };
 use mh_anp::routing::Frame;
+use mh_contracts::BoundedName;
+use mh_ssdb::worker_generations::WorkerGenerations;
 use std::sync::Mutex;
 
 /// Bind a durable worker cycle to one admitted connection and placement.
@@ -17,13 +19,28 @@ pub struct WorkerCustody<'a> {
     pub placement: &'a Placement,
     pub session: WorkerSession<'a>,
     pub clock: &'a dyn WorkflowClock,
+    /// Independently provisioned persistent fence for this application's workers.
+    pub generations: &'a WorkerGenerations,
 }
 
 impl WorkerCustody<'_> {
-    fn deadline(&self, now: u64) -> Option<u64> {
-        if now < self.session.now {
+    // Never hold the scheduler lock while reading native SSDB. A read failure,
+    // missing generation or replacement on a different process denies custody.
+    fn current_generation(&self, now: u64) -> Option<u64> {
+        if now < self.session.now || now >= self.session.authorized_until {
             return None;
         }
+        let tenant = BoundedName::parse(self.session.tenant).ok()?;
+        let worker = BoundedName::parse(self.session.agent).ok()?;
+        self.generations
+            .require_current(&tenant, &worker, self.session.generation)
+            .ok()?;
+        let checked = self.clock.now_unix();
+        (checked >= now && checked < self.session.authorized_until).then_some(checked)
+    }
+
+    fn deadline(&self, now: u64) -> Option<u64> {
+        let now = self.current_generation(now)?;
         let runtime = self.runtime.lock().ok()?;
         let session = WorkerSession {
             now,
@@ -88,9 +105,7 @@ pub struct WorkerDestination<'a, G> {
 
 impl<G: DestinationGuard> WorkerDestination<'_, G> {
     fn bound(&self, now: u64) -> Result<InvocationScope, DispatchError> {
-        if now < self.custody.session.now {
-            return Err(DispatchError::GuardDenied);
-        }
+        let now = self.custody.current_generation(now).ok_or(DispatchError::GuardDenied)?;
         let runtime = self
             .custody
             .runtime

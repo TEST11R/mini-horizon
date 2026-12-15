@@ -687,11 +687,19 @@ mod tests {
         let grants = mh_amf::LaboratoryGuard::memory();
         grants.insert(&mh_amf::grant_for(bound.clone())).unwrap();
         let runtime = Mutex::new(r);
+        let generations = WorkerGenerations::from_store(
+            Box::new(amf_storage::MemoryKvStore::default()),
+            BoundedName::parse("workflow-test").unwrap(),
+        );
+        let tenant = BoundedName::parse(s.tenant).unwrap();
+        let agent = BoundedName::parse(s.agent).unwrap();
+        generations.claim(&tenant, &agent, s.generation).unwrap();
         let custody = workflow::WorkerCustody {
             runtime: &runtime,
             placement: &p,
             session: s,
             clock: &Auth,
+            generations: &generations,
         };
         let auth = workflow::WorkerAuthority {
             custody: &custody,
@@ -716,6 +724,46 @@ mod tests {
         scope.argument_digest = amf_contracts::sha256_digest(b"args");
         guard.authorize(&scope).unwrap();
         assert!(guard.authorize(&scope).is_err());
+        // Supersession on another runtime must deny even while the local
+        // scheduler still holds the old live connection. Do not spend a grant.
+        let other = WorkerGenerations::from_store(
+            Box::new(amf_storage::MemoryKvStore::default()),
+            BoundedName::parse("workflow-test").unwrap(),
+        );
+        other.claim(&tenant, &agent, s.generation).unwrap();
+        let other_custody = workflow::WorkerCustody {
+            runtime: &runtime,
+            placement: &p,
+            session: s,
+            clock: &Auth,
+            generations: &other,
+        };
+        struct Replace<'a> {
+            generations: &'a WorkerGenerations,
+            tenant: &'a BoundedName,
+            agent: &'a BoundedName,
+            next: u64,
+        }
+        impl DestinationGuard for Replace<'_> {
+            fn authorize(&self, _: &InvocationScope) -> Result<(), DispatchError> {
+                self.generations.claim(self.tenant, self.agent, self.next)
+                    .map_err(|_| DispatchError::GuardDenied)
+            }
+        }
+        let unspent = mh_amf::LaboratoryGuard::memory();
+        unspent.insert(&mh_amf::grant_for(bound.clone())).unwrap();
+        let replaced = workflow::WorkerDestination {
+            custody: &other_custody,
+            destination: &Replace {
+                generations: &other, tenant: &tenant, agent: &agent, next: s.generation + 1,
+            },
+            grants: unspent.as_durable(),
+            open: &open,
+            invocation: invocation(),
+        };
+        assert!(replaced.authorize(&scope).is_err());
+        unspent.authorize(&bound, 10).unwrap();
+
         // Disconnect inside the independent guard. Custody must be checked
         // again before consuming the grant, without holding the runtime lock.
         struct Disconnect<'a>(&'a Mutex<Runtime>, WorkerSession<'a>);

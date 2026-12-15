@@ -35,8 +35,8 @@ impl<G: DestinationGuard> WorkerDestination<'_, G> {
             Ok::<_, mh_workload::WorkError>(session)
         };
         let id = {
+            let now = c.current_generation(c.clock.now_unix()).ok_or(Denied)?;
             let mut r = c.runtime.lock().map_err(|_| Denied)?;
-            let now = c.clock.now_unix();
             if now < last || now >= scope.expires_at_unix {
                 return Err(Denied);
             }
@@ -68,8 +68,8 @@ impl<G: DestinationGuard> WorkerDestination<'_, G> {
             match pool.collect(id) {
                 Ok(None) => std::thread::sleep(Duration::from_millis(40)),
                 result => {
+                    let checked = c.current_generation(c.clock.now_unix()).ok_or(Denied)?;
                     let mut r = c.runtime.lock().map_err(|_| Denied)?;
-                    let checked = c.clock.now_unix();
                     if checked < last || checked >= scope.expires_at_unix {
                         return Err(Denied);
                     }
@@ -171,11 +171,22 @@ fn visible_scheduler_kvm() {
     grants.insert(&mh_amf::grant_for(scope.clone())).unwrap();
     scope.argument_digest = sha256_digest(&[]);
     let runtime = Mutex::new(r);
+    // This operator-only visible guest fixture is not native SSDB qualification.
+    let generations = WorkerGenerations::from_store(
+        Box::new(amf_storage::MemoryKvStore::default()),
+        BoundedName::parse("visible-guest-test").unwrap(),
+    );
+    generations.claim(
+        &BoundedName::parse(s.tenant).unwrap(),
+        &BoundedName::parse(s.agent).unwrap(),
+        s.generation,
+    ).unwrap();
     let custody = WorkerCustody {
         runtime: &runtime,
         placement: &p,
         session: s,
         clock: &clock,
+        generations: &generations,
     };
     let d = WorkerDestination {
         custody: &custody,

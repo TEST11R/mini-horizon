@@ -270,7 +270,9 @@ impl<G: DestinationGuard> WorkerDestination<'_, G> {
         scope.expires_at_unix = scope.expires_at_unix.min(principal.expires_at_unix);
         scope.argument_digest = sha256_digest(payload);
         self.authorize(&scope).map_err(|_| Denied)?;
-        if authentication.current().map_err(|_| Denied)? != (principal.clone(), version) {
+        if authentication.current().map_err(|_| Denied)? != (principal.clone(), version)
+            || c.current_generation(now()).is_none()
+        {
             return Err(Denied);
         }
         let result = dispatch_guarded(
@@ -312,7 +314,7 @@ impl<G: DestinationGuard> WorkerDestination<'_, G> {
             .map_err(|_| Custody)?;
         let (tx, _) = stream.split();
         let mut ensure_current = || {
-            let current = now();
+            let current = c.current_generation(now()).ok_or(Denied)?;
             let (caller, epoch) = authentication.current().map_err(|_| Denied)?;
             if cancellation.is_cancelled()
                 || current < end
@@ -485,8 +487,8 @@ impl<G: DestinationGuard> WorkerDestination<'_, G> {
             authenticate_workflow_worker(&auth, &scope.tenant, &id, worker_secret, now())
                 .map_err(|_| Denied)?;
         let output = {
+            let checked = c.current_generation(now()).ok_or(Denied)?;
             let mut runtime = c.runtime.lock().map_err(|_| Custody)?;
-            let checked = now();
             if checked < end || checked >= scope.expires_at_unix {
                 return Err(Denied);
             }
@@ -504,7 +506,7 @@ impl<G: DestinationGuard> WorkerDestination<'_, G> {
                 .map_err(|_| Custody)?
         };
         let ensure_current = || {
-            let current = now();
+            let current = c.current_generation(now()).ok_or(Denied)?;
             if current < end
                 || current >= scope.expires_at_unix.min(disclosure.expires_at_unix())
                 || c.runtime

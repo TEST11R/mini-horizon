@@ -138,8 +138,17 @@ async fn native_application_cycle() {
         authorized_until: now + 120,
         availability_window: 100,
     };
-    let authenticated =
-        AuthenticatedWorkerSession::verify(s, &WorkerAuth, WORKER_CREDENTIAL, &clock).unwrap();
+    let generation_connection = std::path::PathBuf::from(
+        std::env::var_os("MH_WORKER_GENERATIONS_CONNECTION").unwrap(),
+    );
+    let generations = mh_ssdb::worker_generations::WorkerGenerations::open(
+        &generation_connection,
+        "worker-generations",
+        BoundedName::parse("native-cycle").unwrap(),
+    ).unwrap();
+    let authenticated = AuthenticatedWorkerSession::verify_and_claim_generation(
+        s, &WorkerAuth, WORKER_CREDENTIAL, &clock, &generations,
+    ).unwrap();
     r.connect_authenticated_worker(authenticated).unwrap();
     let p = r
         .place_worker_job(s, "read", 0, BTreeSet::new(), 1)
@@ -172,6 +181,7 @@ async fn native_application_cycle() {
         placement: &p,
         session: s,
         clock: &clock,
+        generations: &generations,
     };
     let guard = Guard(true);
     let d = WorkerDestination {

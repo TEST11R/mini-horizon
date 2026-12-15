@@ -5,6 +5,21 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-DURABLE-OPERATION-CUSTODY",
+      "work": "Verify native worker admission claim, generation supersession before grant consumption and result disclosure, cross-process replacement, failed reads, bounded SSDB pacing, and application-cycle regression.",
+      "status": "pending",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-sdk",
+        "worker"
+      ],
+      "environment": "isolated pinned Rust lab; MH_SSDB_FIXTURE and fresh MH_WORKER_GENERATIONS_CONNECTION for native application cycle; independent ANP identities",
+      "source_revision": "parent bb58965 plus durable operation custody"
+    },
+    {
       "id": "MH-WORKER-GENERATION-NATIVE-REOPEN",
       "work": "Verify generation claims across SSDB adapter reopen on a fresh disposable table; qualify engine restart and active scheduler ownership separately.",
       "status": "pending",
