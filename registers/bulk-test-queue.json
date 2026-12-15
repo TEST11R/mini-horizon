@@ -5,6 +5,14 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-AUTHENTICATED-WORKER-LIFECYCLE-STARTUP",
+      "work": "Verify the authenticated worker lifecycle with live SSDB, independently provisioned worker authority, and fresh authentication after process restart or revocation.",
+      "status": "pending",
+      "command": ["cargo", "test", "--locked", "-p", "mh-sdk", "native_application_cycle", "--", "--ignored"],
+      "environment": "disposable non-root deployment with pinned SSDB and independently provisioned ANP identities and worker authenticator",
+      "source_revision": "parent 8757631a7b8810cf90acc26af9edd4643aa5a3c4 plus authenticated worker lifecycle"
+    },
+    {
       "id": "MH-SIGNED-RELEASE-ROLLBACK-LIFECYCLE",
       "work": "Exercise signed revision selection and rollback with real built artifacts, a stopped disposable service and separate persistent state.",
       "status": "pending",

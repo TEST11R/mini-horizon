@@ -12,6 +12,7 @@ use anp_core::local::{
     discovery::{Candidate, ConfiguredPeers, PeerDefinition, TransportKind},
     EndpointId, SCHEMA_VERSION,
 };
+use crate::worker::AuthenticatedWorkerSession;
 use mh_agent::{Agent, AgentId};
 use mh_anp::{
     pinned::{DraftIdentity, TlsCredentials},
@@ -137,7 +138,9 @@ async fn native_application_cycle() {
         authorized_until: now + 120,
         availability_window: 100,
     };
-    r.connect_worker(s).unwrap();
+    let authenticated =
+        AuthenticatedWorkerSession::verify(s, &WorkerAuth, WORKER_CREDENTIAL, &clock).unwrap();
+    r.connect_authenticated_worker(authenticated).unwrap();
     let p = r
         .place_worker_job(s, "read", 0, BTreeSet::new(), 1)
         .unwrap();

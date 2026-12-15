@@ -1,5 +1,15 @@
 # Latest checkpoint
 
+The SDK now accepts a freshly authenticated worker connection or heartbeat
+through the canonical AMF worker authenticator before applying the existing
+enrollment and generation checks. It checks the authority deadline again at
+admission. The focused SDK regression passed on non-root Linux x86_64 with
+Rust 1.89.0, as did the separate worker and administrator authority regression.
+The SDK test covered stale generations, rejection after revocation on the next
+authentication, and a proof that expired before use. The existing M14 gates
+remain open. Ordinary startup provisioning and live SSDB recovery still need
+integration evidence.
+
 Signed laboratory revision selection now verifies the installed slot before
 changing `current` and supports explicit rollback to a retained slot. On
 non-root Linux x86_64 with OpenSSL 3.5.7, an ML-DSA-65-signed disposable

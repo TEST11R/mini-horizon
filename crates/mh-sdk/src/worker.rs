@@ -2,6 +2,11 @@
 //! trusted receive time and current authorization. No execution permit is issued.
 pub mod workflow;
 use crate::Runtime;
+use amf_contracts::Identifier;
+use amf_core::{
+    workflow_dispatch::WorkflowClock,
+    workflow_runtime::{authenticate_workflow_worker, WorkflowWorkerAuthenticator},
+};
 use mh_contracts::IdentityKind;
 use mh_session::HeartbeatClock;
 use mh_workload::{JobId, Lease, WorkError, WorkerId, WorkerReport};
@@ -18,6 +23,44 @@ pub struct WorkerSession<'a> {
     pub now: u64,
     pub authorized_until: u64,
     pub availability_window: u64,
+}
+
+/// One worker lifecycle call authenticated outside the scheduler lock.
+pub struct AuthenticatedWorkerSession<'a> {
+    session: WorkerSession<'a>,
+    clock: &'a dyn WorkflowClock,
+}
+
+impl<'a> AuthenticatedWorkerSession<'a> {
+    pub fn verify<A: WorkflowWorkerAuthenticator>(
+        mut session: WorkerSession<'a>,
+        authority: &A,
+        credential: &[u8],
+        clock: &'a dyn WorkflowClock,
+    ) -> Result<Self, WorkError> {
+        let tenant = Identifier::parse(session.tenant).map_err(|_| WorkError::DestinationDenied)?;
+        let worker = Identifier::parse(session.agent).map_err(|_| WorkError::DestinationDenied)?;
+        let now = clock.now_unix();
+        if now < session.now {
+            return Err(WorkError::DestinationDenied);
+        }
+        let proof = authenticate_workflow_worker(authority, &tenant, &worker, credential, now)
+            .map_err(|_| WorkError::DestinationDenied)?;
+        session.now = now;
+        session.authorized_until = session.authorized_until.min(proof.expires_at_unix());
+        Ok(Self { session, clock })
+    }
+
+    fn current(self) -> Result<WorkerSession<'a>, WorkError> {
+        let now = self.clock.now_unix();
+        if now < self.session.now || now >= self.session.authorized_until {
+            return Err(WorkError::DestinationDenied);
+        }
+        Ok(WorkerSession {
+            now,
+            ..self.session
+        })
+    }
 }
 
 #[derive(Debug)]
@@ -72,6 +115,22 @@ impl WorkerLink {
 }
 
 impl Runtime {
+    /// Admit a connection using independently authenticated worker credentials.
+    pub fn connect_authenticated_worker(
+        &mut self,
+        session: AuthenticatedWorkerSession<'_>,
+    ) -> Result<(), WorkError> {
+        self.connect_worker(session.current()?)
+    }
+
+    /// Refresh liveness after a new authentication for this worker generation.
+    pub fn authenticated_worker_heartbeat(
+        &mut self,
+        session: AuthenticatedWorkerSession<'_>,
+    ) -> Result<(), WorkError> {
+        self.worker_heartbeat(session.current()?)
+    }
+
     /// Called after the embedding verifies the peer and its grant. A new
     /// connection is itself a liveness observation. Old lease generations
     /// are never transferred implicitly.
@@ -396,6 +455,60 @@ mod tests {
         r.connect_worker(s).unwrap();
         (r, s)
     }
+
+    #[test]
+    fn authenticated_worker_lifecycle_checks_fresh_authority_and_generation() {
+        use std::cell::Cell;
+
+        struct Authority(Cell<bool>);
+        impl WorkflowWorkerAuthenticator for Authority {
+            fn authorize_worker(
+                &self,
+                tenant: &Identifier,
+                worker: &Identifier,
+                digest: &str,
+                _: u64,
+            ) -> Option<u64> {
+                (self.0.get()
+                    && tenant.as_str() == "ship"
+                    && worker.as_str() == "east"
+                    && digest == amf_contracts::sha256_digest(&[1; 16]))
+                .then_some(15)
+            }
+        }
+        struct Clock(Cell<u64>);
+        impl WorkflowClock for Clock {
+            fn now_unix(&self) -> u64 {
+                self.0.get()
+            }
+        }
+
+        let (mut runtime, session) = fixture();
+        let authority = Authority(Cell::new(true));
+        let clock = Clock(Cell::new(10));
+        let next = WorkerSession {
+            generation: 4,
+            ..session
+        };
+        let auth = |s| AuthenticatedWorkerSession::verify(s, &authority, &[1; 16], &clock);
+        runtime
+            .connect_authenticated_worker(auth(next).unwrap())
+            .unwrap();
+        assert!(runtime
+            .authenticated_worker_heartbeat(auth(session).unwrap())
+            .is_err());
+        clock.0.set(11);
+        runtime
+            .authenticated_worker_heartbeat(auth(next).unwrap())
+            .unwrap();
+        authority.0.set(false);
+        assert!(auth(next).is_err());
+        authority.0.set(true);
+        let expired = auth(next).unwrap();
+        clock.0.set(15);
+        assert!(runtime.authenticated_worker_heartbeat(expired).is_err());
+    }
+
     #[test]
     fn workflow_admission_requires_live_custody_and_both_grants() {
         use amf_contracts::{Identifier, InvocationScope};

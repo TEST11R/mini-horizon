@@ -4,6 +4,8 @@ The laboratory application module re-exports the pinned ANP client and key-provi
 
 `mh_sdk::worker::workflow::application::exchange_validated` invokes the supplied response validator before ANP receipt acknowledgement. A rejected response drops the stream and closes the uncertain session; callers remain responsible for their own independent authorization and result verification.
 
+Trusted embeddings can verify an enrolled worker's credential with `AuthenticatedWorkerSession::verify` before acquiring the scheduler lock. Pass the resulting value to `Runtime::connect_authenticated_worker` or `Runtime::authenticated_worker_heartbeat`. Each call requires a fresh value and checks the authority deadline when consumed. Supply the transport-verified session, including its current epoch and generation, and an independent AMF worker authenticator. These methods reuse the existing registration and generation checks. A heartbeat cannot renew past the connection's admission deadline.
+
 Rust edition 2021. `unsafe_code` is forbidden. Clippy `all` is denied.
 Minimum `rust-version` is 1.88. CP-012 was built with rustc 1.99.0 on Linux x86_64.
 `mh-hybrid` needs CMake because `aws-lc-rs` builds aws-lc.

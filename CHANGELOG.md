@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add authenticated worker connection and heartbeat entry points for trusted SDK embeddings. Current enrollment and generation checks still apply.
+
 - Add atomic, signed laboratory release selection with an explicit expected revision and rollback to a retained slot.
 
 - Expose the existing pinned laboratory application client to trusted runtime composition.
