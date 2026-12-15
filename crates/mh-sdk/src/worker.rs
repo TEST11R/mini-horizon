@@ -87,6 +87,31 @@ impl<'a> AuthenticatedWorkerSession<'a> {
         Ok(verified)
     }
 
+    /// A destination runtime can admit a new transport after restart without
+    /// guessing its previous counter. Authenticate first; allocate once from
+    /// native storage; never retry a conflicted or uncertain claim here.
+    pub fn verify_and_claim_next_generation<A: WorkflowWorkerAuthenticator>(
+        session: WorkerSession<'a>,
+        authority: &A,
+        credential: &[u8],
+        clock: &'a dyn WorkflowClock,
+        generations: &WorkerGenerations,
+    ) -> Result<Self, WorkError> {
+        if session.generation != 0 {
+            return Err(WorkError::DestinationDenied);
+        }
+        let mut verified = Self::verify(session, authority, credential, clock)?;
+        if verified.session.now >= verified.session.authorized_until {
+            return Err(WorkError::DestinationDenied);
+        }
+        let tenant = BoundedName::parse(session.tenant).map_err(|_| WorkError::DestinationDenied)?;
+        let worker = BoundedName::parse(session.agent).map_err(|_| WorkError::DestinationDenied)?;
+        verified.session.generation = generations.claim_next(&tenant, &worker)
+            .map_err(|_| WorkError::DestinationDenied)?;
+        verified.generation_authority = GenerationAuthority::Claimed;
+        Ok(verified)
+    }
+
     /// Check fresh identity and the stored generation outside the scheduler
     /// lock. This proof is for heartbeat refresh, not connection admission.
     pub fn verify_current_generation<A: WorkflowWorkerAuthenticator>(
@@ -146,6 +171,32 @@ impl<'a> WorkerConnection<'a> {
         let proof = AuthenticatedWorkerSession::verify_and_claim_generation(
             session, authority, credential, clock, generations,
         )?;
+        Self::admit_verified(runtime, generations, clock, proof)
+    }
+
+    /// For an independently authenticated new connection, let the durable
+    /// application store allocate its generation. The input generation must
+    /// be zero; returned sessions always contain a nonzero allocated value.
+    pub fn admit_next<A: WorkflowWorkerAuthenticator>(
+        runtime: &'a std::sync::Mutex<Runtime>,
+        generations: &'a WorkerGenerations,
+        clock: &'a dyn WorkflowClock,
+        session: WorkerSession<'a>,
+        authority: &A,
+        credential: &[u8],
+    ) -> Result<Self, WorkError> {
+        let proof = AuthenticatedWorkerSession::verify_and_claim_next_generation(
+            session, authority, credential, clock, generations,
+        )?;
+        Self::admit_verified(runtime, generations, clock, proof)
+    }
+
+    fn admit_verified(
+        runtime: &'a std::sync::Mutex<Runtime>,
+        generations: &'a WorkerGenerations,
+        clock: &'a dyn WorkflowClock,
+        proof: AuthenticatedWorkerSession<'a>,
+    ) -> Result<Self, WorkError> {
         let admitted = proof.session;
         runtime
             .lock()
@@ -806,6 +857,24 @@ mod tests {
         third.disconnect().unwrap();
         assert!(runtime.lock().unwrap().live_worker(current).is_err());
         assert!(third.current_session().is_err());
+
+        // A new process can re-admit without knowing the previous generation.
+        let (restarted, _) = fixture();
+        let restarted = Mutex::new(restarted);
+        let request = WorkerSession { generation: 0, ..session };
+        authority.0.set(false);
+        assert!(WorkerConnection::admit_next(
+            &restarted, &generations, &clock, request, &authority, &[1; 16],
+        ).is_err());
+        authority.0.set(true);
+        let mut next = WorkerConnection::admit_next(
+            &restarted, &generations, &clock, request, &authority, &[1; 16],
+        ).unwrap();
+        assert_eq!(next.current_session().unwrap().generation, 7);
+        assert!(WorkerConnection::admit_next(
+            &restarted, &generations, &clock, session, &authority, &[1; 16],
+        ).is_err());
+        next.disconnect().unwrap();
     }
 
     #[test]

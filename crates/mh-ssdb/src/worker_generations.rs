@@ -64,6 +64,24 @@ impl WorkerGenerations {
         Ok(())
     }
 
+    /// Allocate the next generation from the durable value, never from a
+    /// peer-supplied counter. One compare-put wins against concurrent claims.
+    /// Conflict or uncertainty is returned without automatic retry.
+    pub fn claim_next(
+        &self,
+        tenant: &BoundedName,
+        worker: &BoundedName,
+    ) -> Result<u64, StoreError> {
+        let key = self.key(tenant, worker);
+        let previous = self.store.get(&key)?;
+        let next = match &previous {
+            Some(raw) => Self::decode(raw)?.checked_add(1).ok_or(StoreError::Capacity)?,
+            None => 1,
+        };
+        self.store.compare_put(&key, previous.as_deref(), &next.to_be_bytes())?;
+        Ok(next)
+    }
+
     /// Reserve a strictly newer generation. On an uncertain commit callers
     /// must abandon this generation and authenticate a later connection.
     pub fn claim(
@@ -110,6 +128,33 @@ mod tests {
         assert_eq!(store.claim(&tenant, &worker, 3), Err(StoreError::Conflict));
         assert_eq!(store.claim(&tenant, &worker, 5), Ok(()));
         assert_eq!(store.claim(&name("second"), &worker, 1), Ok(()));
+    }
+
+    #[test]
+    fn next_generation_is_durable_scoped_and_never_wraps() {
+        let name = |value| BoundedName::parse(value).unwrap();
+        let store = WorkerGenerations::from_store(Box::new(MemoryKvStore::default()), name("app"));
+        let tenant = name("first");
+        let worker = name("worker");
+        assert_eq!(store.claim_next(&tenant, &worker), Ok(1));
+        assert_eq!(store.claim_next(&tenant, &worker), Ok(2));
+        assert_eq!(store.require_current(&tenant, &worker, 1), Err(StoreError::Conflict));
+        assert_eq!(store.claim_next(&name("second"), &worker), Ok(1));
+        let other = name("parallel");
+        std::thread::scope(|scope| {
+            let first = scope.spawn(|| store.claim_next(&tenant, &other));
+            let second = store.claim_next(&tenant, &other);
+            let first = first.join().unwrap();
+            // Both may serialize successfully; identical generations must
+            // never be returned to separate connections.
+            assert!(matches!((first, second),
+                (Ok(1), Ok(2)) | (Ok(2), Ok(1))
+                | (Ok(1), Err(StoreError::Conflict))
+                | (Err(StoreError::Conflict), Ok(1))));
+        });
+        store.claim(&tenant, &worker, u64::MAX).unwrap();
+        assert_eq!(store.claim_next(&tenant, &worker), Err(StoreError::Capacity));
+        assert_eq!(store.require_current(&tenant, &worker, u64::MAX), Ok(()));
     }
 
     #[test]

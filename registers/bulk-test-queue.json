@@ -5,6 +5,21 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-NATIVE-NEXT-WORKER-GENERATION",
+      "work": "Verify next-generation allocation, no wrap, CAS conflict, tenant isolation, restart admission without guessing the prior counter, and native application cycle with an isolated generation table.",
+      "status": "pending",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-ssdb",
+        "worker_generations"
+      ],
+      "environment": "pinned Rust lab; separate native SSDB fixture for ignored tests",
+      "source_revision": "parent 045fb56 plus atomic generation allocation"
+    },
+    {
       "id": "MH-WORKER-CONNECTION-LIFECYCLE",
       "work": "Compile and exercise authenticated connection admission, denied heartbeat retirement, stale generation, delayed disconnect isolation, and the native application cycle using the lifecycle handle.",
       "status": "pending",

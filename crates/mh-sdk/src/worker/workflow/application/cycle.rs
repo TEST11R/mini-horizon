@@ -133,7 +133,7 @@ async fn native_application_cycle() {
         agent: "workera",
         credential: 1,
         control_generation: 3,
-        generation: 3,
+        generation: 0,
         now,
         authorized_until: now + 120,
         availability_window: 100,
@@ -147,7 +147,7 @@ async fn native_application_cycle() {
         BoundedName::parse("native-cycle").unwrap(),
     ).unwrap();
     let runtime = Mutex::new(r);
-    let mut connection = WorkerConnection::admit(
+    let mut connection = WorkerConnection::admit_next(
         &runtime, &generations, &clock, s, &WorkerAuth, WORKER_CREDENTIAL,
     ).unwrap();
     connection.heartbeat(&WorkerAuth, WORKER_CREDENTIAL).unwrap();
