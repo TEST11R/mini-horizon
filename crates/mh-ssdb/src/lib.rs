@@ -7,6 +7,7 @@
 //! `amf-storage` adapter, not by embedding a second database.
 
 pub mod connector_registry;
+pub mod worker_generations;
 
 pub const SSDB_REPOSITORY: &str = "https://github.com/TEST11R/ssdb-grid";
 /// Provenance pin recorded for the engine. Not a qualification.

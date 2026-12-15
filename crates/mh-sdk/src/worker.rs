@@ -7,8 +7,9 @@ use amf_core::{
     workflow_dispatch::WorkflowClock,
     workflow_runtime::{authenticate_workflow_worker, WorkflowWorkerAuthenticator},
 };
-use mh_contracts::IdentityKind;
+use mh_contracts::{BoundedName, IdentityKind};
 use mh_session::HeartbeatClock;
+use mh_ssdb::worker_generations::WorkerGenerations;
 use mh_workload::{JobId, Lease, WorkError, WorkerId, WorkerReport};
 use std::collections::BTreeSet;
 
@@ -49,6 +50,28 @@ impl<'a> AuthenticatedWorkerSession<'a> {
         session.now = now;
         session.authorized_until = session.authorized_until.min(proof.expires_at_unix());
         Ok(Self { session, clock })
+    }
+
+    /// Authenticate and reserve this connection generation before acquiring
+    /// the scheduler lock. A failed admission never frees the reservation.
+    pub fn verify_and_claim_generation<A: WorkflowWorkerAuthenticator>(
+        session: WorkerSession<'a>,
+        authority: &A,
+        credential: &[u8],
+        clock: &'a dyn WorkflowClock,
+        generations: &WorkerGenerations,
+    ) -> Result<Self, WorkError> {
+        let verified = Self::verify(session, authority, credential, clock)?;
+        if verified.session.now >= verified.session.authorized_until {
+            return Err(WorkError::DestinationDenied);
+        }
+        let tenant =
+            BoundedName::parse(session.tenant).map_err(|_| WorkError::DestinationDenied)?;
+        let worker = BoundedName::parse(session.agent).map_err(|_| WorkError::DestinationDenied)?;
+        generations
+            .claim(&tenant, &worker, session.generation)
+            .map_err(|_| WorkError::DestinationDenied)?;
+        Ok(verified)
     }
 
     fn current(self) -> Result<WorkerSession<'a>, WorkError> {
@@ -491,8 +514,36 @@ mod tests {
             ..session
         };
         let auth = |s| AuthenticatedWorkerSession::verify(s, &authority, &[1; 16], &clock);
+        let generations = WorkerGenerations::from_store(
+            Box::new(amf_storage::MemoryKvStore::default()),
+            BoundedName::parse("terminal").unwrap(),
+        );
+        let persistent_auth = |s, credential: &[u8]| {
+            AuthenticatedWorkerSession::verify_and_claim_generation(
+                s,
+                &authority,
+                credential,
+                &clock,
+                &generations,
+            )
+        };
+        assert!(persistent_auth(next, &[0; 16]).is_err());
         runtime
-            .connect_authenticated_worker(auth(next).unwrap())
+            .connect_authenticated_worker(persistent_auth(next, &[1; 16]).unwrap())
+            .unwrap();
+        let (mut restarted, _) = fixture();
+        assert!(persistent_auth(next, &[1; 16]).is_err());
+        restarted
+            .connect_authenticated_worker(
+                persistent_auth(
+                    WorkerSession {
+                        generation: 5,
+                        ..next
+                    },
+                    &[1; 16],
+                )
+                .unwrap(),
+            )
             .unwrap();
         assert!(runtime
             .authenticated_worker_heartbeat(auth(session).unwrap())
@@ -600,7 +651,11 @@ mod tests {
         struct Disconnect<'a>(&'a Mutex<Runtime>, WorkerSession<'a>);
         impl DestinationGuard for Disconnect<'_> {
             fn authorize(&self, _: &InvocationScope) -> Result<(), DispatchError> {
-                self.0.try_lock().unwrap().disconnect_worker(self.1).unwrap();
+                self.0
+                    .try_lock()
+                    .unwrap()
+                    .disconnect_worker(self.1)
+                    .unwrap();
                 Ok(())
             }
         }

@@ -6,6 +6,8 @@ The laboratory application module re-exports the pinned ANP client and key-provi
 
 Trusted embeddings can verify an enrolled worker's credential with `AuthenticatedWorkerSession::verify` before acquiring the scheduler lock. Pass the resulting value to `Runtime::connect_authenticated_worker` or `Runtime::authenticated_worker_heartbeat`. Each call requires a fresh value and checks the authority deadline when consumed. Supply the transport-verified session, including its current epoch and generation, and an independent AMF worker authenticator. These methods reuse the existing registration and generation checks. A heartbeat cannot renew past the connection's admission deadline.
 
+For recovery with one active scheduler, open `WorkerGenerations` on an independently provisioned AMF key/value table scoped to the application. Allocate connection generations in the trusted embedding. Use `AuthenticatedWorkerSession::verify_and_claim_generation` before each new connection or reconnect, then hand the proof to `Runtime::connect_authenticated_worker`. The store atomically records a strictly increasing generation per tenant and worker. Authenticate before reserving a generation and use a higher generation after an uncertain write. Worker registration, authorization and in-memory lease creation still use their existing paths. A recorded generation alone cannot restore an active session or lease, and the store does not provide leadership or split-brain fencing.
+
 Rust edition 2021. `unsafe_code` is forbidden. Clippy `all` is denied.
 Minimum `rust-version` is 1.88. CP-012 was built with rustc 1.99.0 on Linux x86_64.
 `mh-hybrid` needs CMake because `aws-lc-rs` builds aws-lc.

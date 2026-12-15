@@ -5,6 +5,14 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-WORKER-GENERATION-NATIVE-REOPEN",
+      "work": "Verify generation claims across SSDB adapter reopen on a fresh disposable table; qualify engine restart and active scheduler ownership separately.",
+      "status": "pending",
+      "command": ["cargo", "test", "--locked", "-p", "mh-ssdb", "--lib", "worker_generation_survives_reopening_native_store", "--", "--ignored"],
+      "environment": "non-root native lab with MH_WORKER_GENERATIONS_CONNECTION pointing at the fresh disposable worker-generations key/value table",
+      "source_revision": "parent a2a5ef0d47b8b1609efe3ea1ca02062d2c34df8a plus the worker generation fence"
+    },
+    {
       "id": "MH-AUTHENTICATED-WORKER-LIFECYCLE-STARTUP",
       "work": "Verify the authenticated worker lifecycle with live SSDB, independently provisioned worker authority, and fresh authentication after process restart or revocation.",
       "status": "pending",

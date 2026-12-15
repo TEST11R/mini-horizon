@@ -31,4 +31,5 @@ mh-product.workspace = true
 workspace = true
 
 [dev-dependencies]
+amf-storage.workspace = true
 anp-core.workspace = true

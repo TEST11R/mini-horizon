@@ -1,0 +1,112 @@
+//! Persistent worker connection fences through AMF's SSDB adapter.
+
+use std::path::Path;
+
+use amf_storage::{KvStore, SsdbKvStore, StoreError};
+use mh_contracts::BoundedName;
+
+pub struct WorkerGenerations {
+    store: Box<dyn KvStore>,
+    application: BoundedName,
+}
+
+impl WorkerGenerations {
+    pub fn open(
+        connection_file: impl AsRef<Path>,
+        table: &str,
+        application: BoundedName,
+    ) -> Result<Self, StoreError> {
+        Ok(Self::from_store(
+            Box::new(SsdbKvStore::open_table(connection_file, table)?),
+            application,
+        ))
+    }
+
+    pub fn from_store(store: Box<dyn KvStore>, application: BoundedName) -> Self {
+        Self { store, application }
+    }
+
+    /// Reserve a strictly newer generation. On an uncertain commit callers
+    /// must abandon this generation and authenticate a later connection.
+    pub fn claim(
+        &self,
+        tenant: &BoundedName,
+        worker: &BoundedName,
+        generation: u64,
+    ) -> Result<(), StoreError> {
+        if generation == 0 {
+            return Err(StoreError::InvalidKey);
+        }
+        let key = format!(
+            "mh/worker-generation/v1/{}/{}/{}",
+            self.application.as_str(),
+            tenant.as_str(),
+            worker.as_str()
+        );
+        let previous = self.store.get(&key)?;
+        if let Some(raw) = &previous {
+            let current =
+                u64::from_be_bytes(raw.as_slice().try_into().map_err(|_| StoreError::Corrupt)?);
+            if current == 0 {
+                return Err(StoreError::Corrupt);
+            }
+            if generation <= current {
+                return Err(StoreError::Conflict);
+            }
+        }
+        self.store
+            .compare_put(&key, previous.as_deref(), &generation.to_be_bytes())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use amf_storage::MemoryKvStore;
+
+    #[test]
+    fn one_generation_wins_and_tenants_are_independent() {
+        let name = |value| BoundedName::parse(value).unwrap();
+        let store = WorkerGenerations::from_store(Box::new(MemoryKvStore::default()), name("app"));
+        let tenant = name("first");
+        let worker = name("worker");
+        std::thread::scope(|scope| {
+            let first = scope.spawn(|| store.claim(&tenant, &worker, 4));
+            let other = store.claim(&tenant, &worker, 4);
+            let first = first.join().unwrap();
+            assert!(matches!(
+                (first, other),
+                (Ok(()), Err(StoreError::Conflict)) | (Err(StoreError::Conflict), Ok(()))
+            ));
+        });
+        assert_eq!(store.claim(&tenant, &worker, 3), Err(StoreError::Conflict));
+        assert_eq!(store.claim(&tenant, &worker, 5), Ok(()));
+        assert_eq!(store.claim(&name("second"), &worker, 1), Ok(()));
+    }
+
+    #[test]
+    #[ignore = "requires a fresh disposable native worker-generations table"]
+    fn worker_generation_survives_reopening_native_store() {
+        let connection = std::env::var_os("MH_WORKER_GENERATIONS_CONNECTION").unwrap();
+        let name = |value| BoundedName::parse(value).unwrap();
+        let open = || WorkerGenerations::open(&connection, "worker-generations", name("lab"));
+        let tenant = name("tenant");
+        let worker = name("worker");
+        if std::env::var_os("MH_CHECK_WORKER_GENERATIONS_AFTER_RESTART").is_some() {
+            let restarted = open().unwrap();
+            assert_eq!(
+                restarted.claim(&tenant, &worker, 5),
+                Err(StoreError::Conflict)
+            );
+            restarted.claim(&tenant, &worker, 6).unwrap();
+            return;
+        }
+        open().unwrap().claim(&tenant, &worker, 4).unwrap();
+        let reopened = open().unwrap();
+        assert_eq!(
+            reopened.claim(&tenant, &worker, 4),
+            Err(StoreError::Conflict)
+        );
+        reopened.claim(&tenant, &worker, 5).unwrap();
+    }
+}

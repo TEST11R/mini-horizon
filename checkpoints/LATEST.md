@@ -1,5 +1,7 @@
 # Latest checkpoint
 
+The opt-in SDK worker-generation fence uses AMF SSDB compare-and-put before admitting an authenticated worker connection. With pinned SSDB-GRID c79369139058319d808599322df94fa7bd1aa439, one native test passed before a clean engine restart and one passed after it. Previously accepted generations were refused and the next generation was accepted. Twelve focused unit tests passed. This fixture qualifies the generation fence in a disposable lab. Normal startup wiring, scheduler ownership and M14 qualification remain pending.
+
 The SDK now accepts a freshly authenticated worker connection or heartbeat
 through the canonical AMF worker authenticator before applying the existing
 enrollment and generation checks. It checks the authority deadline again at
