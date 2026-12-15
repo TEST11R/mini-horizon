@@ -9,7 +9,7 @@
       "status": "pending",
       "work": "Compile shared worker lifecycle and exact guarded MCP destination; verify live independently granted repeated calls, token and connector revocation, shutdown and result uncertainty. Wire actual owner and service startup.",
       "source_revision": "16aecf1dec712f1bdb0abd3a3012156498a3fecf",
-      "evidence": "e5919a1 locked offline SDK test-target compile exit 0; focused regression job_b3b9201f13e0 pending; live MCP and startup unverified."
+      "evidence": "e5919a1 focused worker suite exit 0, 13 passed/5 ignored. Live MCP and executable activation pending."
     },
     {
       "id": "MH-PERSISTENT-WORKFLOW-DESTINATION",
@@ -26,7 +26,7 @@
       ],
       "environment": "srv22075, exact existing ANP/AMF source pins and isolated enrolled SSDB",
       "source_revision": "b102a8584efeb78eb82ba87405848903adb4bd78",
-      "evidence": "c1f8e0f locked offline SDK test-target compile exit 0; ignored native two-step test not executed."
+      "evidence": "e5919a1 focused worker suite exit 0, 13 passed/5 ignored; native persistent fixture ignored."
     },
     {
       "id": "MH-TRUSTED-APPLICATION-SERVER-PROVISIONING",

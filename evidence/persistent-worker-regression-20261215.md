@@ -1,0 +1,5 @@
+# Runtime continuation evidence — 2026-12-15
+
+Recovered exact e5919a1a509e692aa2eb3453adecdefec09ad55d focused native worker regression: exit 0, 13 passed, zero failed, five ignored (durable native SSDB/ANP and KVM fixtures). The shared workflow/MCP runtime and test targets compile. Current-source optimized build launched as job_6d99141eb218; no observed completion yet. The current runtime still needs concrete executable activation and real Auth/AMF owner integration. Arcum Auth native-authority integration 2beb6c9 exposes credential kind, sender constraint, principal class/grade, tenant, principal, scopes, expiry and audience, but canonical AMF verifier requires additional verified claims including issued-at and token identity, and exact router/caller binding. Do not synthesize missing claims. Prior denied native fixtures remain blocked.
+
+`mh-persistent-mcp-tests.log` and `.exit`; current release logs `mh-current-release.log`, `.exit`, `.sha256`, `mh-current-release-source.txt` when produced. Workspace `/data/arcum-lab/terminal-runtime-check.L3cZAHhp/mh-persistent-workflow`.
