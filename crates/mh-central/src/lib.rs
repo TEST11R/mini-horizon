@@ -63,9 +63,11 @@ pub enum CentralError {
 #[derive(Clone, Debug, Default)]
 pub struct ControlPlane {
     apps: BTreeMap<String, AppRegistration>,
-    peers: BTreeMap<String, PeerRegistration>,
+    peers: BTreeMap<(String, String), PeerRegistration>,
+    peer_revisions: BTreeMap<(String, String), u64>,
     policy: BTreeMap<String, FreshPolicy>,
-    services: BTreeMap<String, ServiceAdvertisement>,
+    services: BTreeMap<(String, String), ServiceAdvertisement>,
+    service_revisions: BTreeMap<(String, String), u64>,
     link_up: bool,
 }
 
@@ -112,7 +114,9 @@ impl ControlPlane {
             .policy
             .get(namespace)
             .ok_or(CentralError::Unavailable)?;
-        if now_unix.saturating_sub(cached.fetched_at_unix) > cached.ttl_secs {
+        if now_unix < cached.fetched_at_unix
+            || now_unix - cached.fetched_at_unix > cached.ttl_secs
+        {
             return Err(CentralError::Stale);
         }
         self.apps
@@ -128,6 +132,17 @@ impl ControlPlane {
             return Err(CentralError::UnknownApplication);
         }
         let key = peer_key(peer.namespace.as_str(), peer.host.as_str());
+        if peer.revision == 0 {
+            return Err(CentralError::Malformed);
+        }
+        if self
+            .peer_revisions
+            .get(&key)
+            .is_some_and(|revision| peer.revision <= *revision)
+        {
+            return Err(CentralError::Stale);
+        }
+        self.peer_revisions.insert(key.clone(), peer.revision);
         self.peers.insert(key, peer);
         Ok(())
     }
@@ -173,11 +188,13 @@ impl ControlPlane {
             advertisement.namespace.as_str(),
             advertisement.service.as_str(),
         );
-        if let Some(existing) = self.services.get(&key) {
-            if advertisement.revision <= existing.revision {
+        if let Some(existing) = self.service_revisions.get(&key) {
+            if advertisement.revision <= *existing {
                 return Err(CentralError::Stale);
             }
         }
+        self.service_revisions
+            .insert(key.clone(), advertisement.revision);
         self.services.insert(key, advertisement);
         Ok(())
     }
@@ -211,19 +228,21 @@ impl ControlPlane {
             .services
             .get(&service_key(namespace, service))
             .ok_or(CentralError::Unavailable)?;
-        if now_unix.saturating_sub(cached.fetched_at_unix) > cached.ttl_secs {
+        if now_unix < cached.fetched_at_unix
+            || now_unix - cached.fetched_at_unix > cached.ttl_secs
+        {
             return Err(CentralError::Stale);
         }
         Ok(cached)
     }
 }
 
-fn peer_key(namespace: &str, host: &str) -> String {
-    format!("{namespace}:{host}")
+fn peer_key(namespace: &str, host: &str) -> (String, String) {
+    (namespace.to_owned(), host.to_owned())
 }
 
-fn service_key(namespace: &str, service: &str) -> String {
-    format!("service:{namespace}:{service}")
+fn service_key(namespace: &str, service: &str) -> (String, String) {
+    (namespace.to_owned(), service.to_owned())
 }
 
 fn hex64(value: &str) -> bool {
@@ -459,5 +478,74 @@ mod tests {
             plane.revoke_peer("terminal", "host-east"),
             Err(CentralError::UnknownPeer)
         );
+    }
+
+    #[test]
+    fn compound_names_do_not_alias() {
+        assert_ne!(peer_key("a:b", "c"), peer_key("a", "b:c"));
+        assert_ne!(service_key("a:b", "c"), service_key("a", "b:c"));
+    }
+
+    #[test]
+    fn future_metadata_is_not_fresh() {
+        let mut plane = plane();
+        assert_eq!(plane.fresh_policy("terminal", 99), Err(CentralError::Stale));
+        plane
+            .publish_service(ServiceAdvertisement {
+                namespace: BoundedName::parse("terminal").unwrap(),
+                service: BoundedName::parse("echo").unwrap(),
+                revision: 1,
+                digest_hex: "ab".repeat(32),
+                fetched_at_unix: 100,
+                ttl_secs: 10,
+            })
+            .unwrap();
+        assert_eq!(
+            plane.fresh_service("terminal", "echo", 99),
+            Err(CentralError::Stale)
+        );
+    }
+
+    #[test]
+    fn withdrawn_service_cannot_be_replayed() {
+        let mut plane = plane();
+        let mut record = ServiceAdvertisement {
+            namespace: BoundedName::parse("terminal").unwrap(),
+            service: BoundedName::parse("echo").unwrap(),
+            revision: 3,
+            digest_hex: "ab".repeat(32),
+            fetched_at_unix: 100,
+            ttl_secs: 10,
+        };
+        plane.publish_service(record.clone()).unwrap();
+        plane.withdraw_service("terminal", "echo").unwrap();
+        assert_eq!(
+            plane.publish_service(record.clone()),
+            Err(CentralError::Stale)
+        );
+        record.revision = 2;
+        assert_eq!(
+            plane.publish_service(record.clone()),
+            Err(CentralError::Stale)
+        );
+        record.revision = 4;
+        plane.publish_service(record).unwrap();
+    }
+
+    #[test]
+    fn revoked_peer_cannot_be_replayed() {
+        let mut plane = plane();
+        let mut peer = PeerRegistration {
+            host: BoundedName::parse("host-east").unwrap(),
+            namespace: BoundedName::parse("terminal").unwrap(),
+            revision: 3,
+        };
+        plane.register_peer(peer.clone()).unwrap();
+        plane.revoke_peer("terminal", "host-east").unwrap();
+        assert_eq!(plane.register_peer(peer.clone()), Err(CentralError::Stale));
+        peer.revision = 2;
+        assert_eq!(plane.register_peer(peer.clone()), Err(CentralError::Stale));
+        peer.revision = 4;
+        plane.register_peer(peer).unwrap();
     }
 }

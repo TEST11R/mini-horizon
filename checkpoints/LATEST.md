@@ -64,3 +64,9 @@ No crash was injected inside an SSDB page write.
 CP-011 planned AMF workflows without executing them, fenced relay enrollment,
 and kept step spend inside existing capabilities. That evidence remains in
 `evidence/CP-011-test.txt`.
+
+## CP-012 follow-on candidate — 2026-12-15
+
+Source-only hardening of mh-central: tuple keys prevent colon-delimiter aliasing; future-dated metadata is stale; peer and service revision floors survive revocation/withdrawal within the in-memory control plane. Old metadata cannot restore withdrawn membership in that process. Floors are not yet durable and authenticated publication is still absent. Four regression tests authored, not run. CP-012's 117-pass evidence applies only to its prior tested tree, not this candidate. No Rust toolchain or writable authorized app volume available in this session; no qualification or dependency pin change. SSDB review branch 8cf908cd permits zeroize 1.8.2 through 1.9.1 in libssdb but is not a released compatible consumer pin; ANP release constant at 55ee28ca remains false. Do not upgrade or activate on that evidence alone.
+
+Next builder: synchronize main, run scripts/verify.sh in qualified local workspace, fix compile/format/test failures, run live SSDB with the exact documented probe revision, qualify durable revision fences and torn-page behavior through the canonical engine, and continue two-host acceptance only after upstream ANP/ZERO gates. Preserve Terminal V4 integration boundaries. No unnecessary features, no GitHub Actions, no fabricated PASS.
