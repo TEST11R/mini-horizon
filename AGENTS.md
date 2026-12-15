@@ -37,3 +37,7 @@ Read M14 in `registers/milestones.json` before extending MCP or agent lifecycle.
 - For every implementation write, add an explicit pending check or prerequisite to `registers/bulk-test-queue.json`. Group expensive regression and qualification tests at the end of the batch. Carry unresolved checks forward with their exact source revision, command, environment and evidence status.
 - Preserve all existing acceptance criteria. Deferred does not mean passed, and no unqualified change is a production release. Never disable security, bypass native authority or expose a laboratory transport to make a feature appear complete.
 - Keep branch publication non-forced and verify the expected head; report compile failures, unrun tests and deployment state separately.
+
+## Continuation evidence rule (owner request)
+
+End every development session with a self-contained builder prompt for both Mini Horizon and Terminal V4: current branch heads and implementation revisions, actual commands and exit records, ignored tests, concrete blockers, preserved workspaces, and the next unfinished implementation tasks. Re-read current heads and logs before continuing. Never infer production readiness from a source commit, mocked test or a gateway job status.

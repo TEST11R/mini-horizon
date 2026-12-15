@@ -168,9 +168,16 @@ impl<'a> WorkerConnection<'a> {
         authority: &A,
         credential: &[u8],
     ) -> Result<Self, WorkError> {
-        let proof = AuthenticatedWorkerSession::verify_and_claim_generation(
-            session, authority, credential, clock, generations,
-        )?;
+        let mut proof = AuthenticatedWorkerSession::verify(session, authority, credential, clock)?;
+        if session.generation == 0 {
+            return Err(WorkError::DestinationDenied);
+        }
+        Self::preflight(runtime, &proof)?;
+        let tenant = BoundedName::parse(session.tenant).map_err(|_| WorkError::DestinationDenied)?;
+        let worker = BoundedName::parse(session.agent).map_err(|_| WorkError::DestinationDenied)?;
+        generations.claim(&tenant, &worker, session.generation)
+            .map_err(|_| WorkError::DestinationDenied)?;
+        proof.generation_authority = GenerationAuthority::Claimed;
         Self::admit_verified(runtime, generations, clock, proof)
     }
 
@@ -185,10 +192,32 @@ impl<'a> WorkerConnection<'a> {
         authority: &A,
         credential: &[u8],
     ) -> Result<Self, WorkError> {
-        let proof = AuthenticatedWorkerSession::verify_and_claim_next_generation(
-            session, authority, credential, clock, generations,
-        )?;
+        if session.generation != 0 {
+            return Err(WorkError::DestinationDenied);
+        }
+        let mut proof = AuthenticatedWorkerSession::verify(session, authority, credential, clock)?;
+        Self::preflight(runtime, &proof)?;
+        let tenant = BoundedName::parse(session.tenant).map_err(|_| WorkError::DestinationDenied)?;
+        let worker = BoundedName::parse(session.agent).map_err(|_| WorkError::DestinationDenied)?;
+        proof.session.generation = generations.claim_next(&tenant, &worker)
+            .map_err(|_| WorkError::DestinationDenied)?;
+        proof.generation_authority = GenerationAuthority::Claimed;
         Self::admit_verified(runtime, generations, clock, proof)
+    }
+
+    // The preliminary check must not change local state or hold the lock
+    // over native storage. Admission rechecks after the durable reservation;
+    // an intervening local revocation still burns, but never admits, that ID.
+    fn preflight(
+        runtime: &std::sync::Mutex<Runtime>,
+        proof: &AuthenticatedWorkerSession<'_>,
+    ) -> Result<(), WorkError> {
+        let now = proof.clock.now_unix();
+        if now < proof.session.now || now >= proof.session.authorized_until {
+            return Err(WorkError::DestinationDenied);
+        }
+        runtime.lock().map_err(|_| WorkError::DestinationDenied)?
+            .check_connection_enrollment(WorkerSession { now, ..proof.session })
     }
 
     fn admit_verified(
@@ -373,11 +402,10 @@ impl Runtime {
     /// Called after the embedding verifies the peer and its grant. A new
     /// connection is itself a liveness observation. Old lease generations
     /// are never transferred implicitly.
-    pub fn connect_worker(&mut self, s: WorkerSession<'_>) -> Result<(), WorkError> {
+    fn check_connection_enrollment(&self, s: WorkerSession<'_>) -> Result<(), WorkError> {
         let control = self.sessions.current();
         if control == 0
             || s.control_generation != control
-            || s.generation == 0
             || s.credential == 0
             || s.now == 0
             || s.now >= s.authorized_until
@@ -388,7 +416,7 @@ impl Runtime {
         if self
             .worker_links
             .get(s.agent)
-            .is_some_and(|old| old.generation >= s.generation)
+            .is_some_and(|old| s.generation != 0 && old.generation >= s.generation)
         {
             return Err(WorkError::StaleLease);
         }
@@ -401,6 +429,15 @@ impl Runtime {
         if agent.tenant.as_str() != s.tenant || agent.kind != IdentityKind::Agent {
             return Err(WorkError::DestinationDenied);
         }
+        Ok(())
+    }
+
+    pub fn connect_worker(&mut self, s: WorkerSession<'_>) -> Result<(), WorkError> {
+        if s.generation == 0 {
+            return Err(WorkError::DestinationDenied);
+        }
+        self.check_connection_enrollment(s)?;
+        let control = self.sessions.current();
         self.agents
             .record_heartbeat(s.tenant, s.agent, s.credential, s.now)
             .map_err(|_| WorkError::DestinationDenied)?;
@@ -852,6 +889,23 @@ mod tests {
         ).unwrap();
         assert!(second.current_session().is_err());
         let current = third.current_session().unwrap();
+        // A locally stale credential/control epoch must not spend the next
+        // durable generation, even when the external Auth check succeeds.
+        for invalid in [
+            WorkerSession { generation: 0, credential: session.credential + 1, ..session },
+            WorkerSession { generation: 0, control_generation: 0, ..session },
+            WorkerSession { generation: 0, tenant: "foreign", ..session },
+        ] {
+            assert!(WorkerConnection::admit_next(
+                &runtime, &generations, &clock, invalid, &authority, &[1; 16],
+            ).is_err());
+        }
+        assert!(WorkerConnection::admit(
+            &runtime, &generations, &clock,
+            WorkerSession { generation: 100, credential: session.credential + 1, ..session },
+            &authority, &[1; 16],
+        ).is_err());
+        assert_eq!(third.current_session().unwrap().generation, 6);
         drop(second);
         assert!(runtime.lock().unwrap().live_worker(current).is_ok());
         third.disconnect().unwrap();
