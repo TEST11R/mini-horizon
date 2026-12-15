@@ -1,0 +1,56 @@
+{
+  "id": "MH-NATIVE-CYCLE-QUALIFICATION",
+  "status": "pending",
+  "base_revision": "a5eb2fb015e12093a399510131782e67cc0356fe",
+  "checks": [
+    {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--offline",
+        "-p",
+        "mh-sdk",
+        "--lib",
+        "--no-run"
+      ],
+      "observed": "passed"
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--offline",
+        "-p",
+        "mh-sdk",
+        "--lib",
+        "worker::workflow::application::cycle::native_application_cycle",
+        "--",
+        "--exact",
+        "--ignored",
+        "--nocapture"
+      ],
+      "observed": "failed: canonical Timeout on both sides"
+    },
+    {
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "--offline",
+        "-p",
+        "mh-sdk",
+        "--lib",
+        "worker::workflow::application::cycle::native_persistent_workflow_cycle",
+        "--",
+        "--exact",
+        "--ignored",
+        "--nocapture"
+      ],
+      "observed": "not run after single-cycle failure"
+    }
+  ],
+  "environment": "Authorized disposable non-root native SSDB and paired ANP laboratory identities",
+  "remaining": "Native bounded-exchange timing, persistent runtime/MCP startup and operational acceptance remain unqualified."
+}

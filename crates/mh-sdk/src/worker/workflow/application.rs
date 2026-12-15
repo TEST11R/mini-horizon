@@ -33,6 +33,15 @@ pub enum ApplicationError {
     Custody,
 }
 use ApplicationError::*;
+// Test qualification preserves the canonical failure before the stable SDK
+// error mapping. No transport deadline, grant or retry behavior is changed.
+fn transport_failure(error: mh_anp::TransportError) -> ApplicationError {
+    #[cfg(test)]
+    eprintln!("native application transport failure: {error:?}");
+    let _ = error;
+    Transport
+}
+
 
 pub struct LaboratoryWorkflow {
     store: DurableWorkflowRunStore,
@@ -154,19 +163,19 @@ pub async fn exchange_validated(
     let mut stream = session
         .open_stream(&route(open)?, payload.len(), MAX_APPLICATION_BYTES)
         .await
-        .map_err(|_| Transport)?;
+        .map_err(transport_failure)?;
     let (tx, rx) = stream.split();
     for part in payload.chunks(MAX_APPLICATION_CHUNK) {
-        tx.write(part).await.map_err(|_| Transport)?;
+        tx.write(part).await.map_err(transport_failure)?;
     }
-    tx.finish().map_err(|_| Transport)?;
+    tx.finish().map_err(transport_failure)?;
     let mut output = Vec::new();
     let mut buf = [0; MAX_APPLICATION_CHUNK];
-    while let Some(n) = rx.read(&mut buf).await.map_err(|_| Transport)? {
+    while let Some(n) = rx.read(&mut buf).await.map_err(transport_failure)? {
         output.extend_from_slice(&buf[..n]);
     }
     validate(&output)?;
-    stream.complete().await.map_err(|_| Transport)?;
+    stream.complete().await.map_err(transport_failure)?;
     Ok(output)
 }
 
@@ -185,11 +194,11 @@ async fn receive_exact<'a>(
         Duration::from_secs(lifetime),
     )
     .map_err(|_| Denied)?;
-    let mut stream = session.accept_stream(grant).await.map_err(|_| Transport)?;
+    let mut stream = session.accept_stream(grant).await.map_err(transport_failure)?;
     let (_, rx) = stream.split();
     let mut buf = [0; MAX_APPLICATION_CHUNK];
     let mut expected = payload;
-    while let Some(n) = rx.read(&mut buf).await.map_err(|_| Transport)? {
+    while let Some(n) = rx.read(&mut buf).await.map_err(transport_failure)? {
         expected = expected.strip_prefix(&buf[..n]).ok_or(Denied)?;
     }
     if !expected.is_empty() {
@@ -343,11 +352,11 @@ impl<G: DestinationGuard> WorkerDestination<'_, G> {
         };
         for part in output.chunks(MAX_APPLICATION_CHUNK) {
             ensure_current()?;
-            tx.write(part).await.map_err(|_| Transport)?;
+            tx.write(part).await.map_err(transport_failure)?;
         }
         ensure_current()?;
-        tx.finish().map_err(|_| Transport)?;
-        stream.complete().await.map_err(|_| Transport)
+        tx.finish().map_err(transport_failure)?;
+        stream.complete().await.map_err(transport_failure)
     }
 
     /// Serve exactly one preassigned step. Keep the session for the next
@@ -531,11 +540,11 @@ impl<G: DestinationGuard> WorkerDestination<'_, G> {
         };
         for part in output.chunks(MAX_APPLICATION_CHUNK) {
             ensure_current()?;
-            tx.write(part).await.map_err(|_| Transport)?;
+            tx.write(part).await.map_err(transport_failure)?;
         }
         ensure_current()?;
-        tx.finish().map_err(|_| Transport)?;
-        stream.complete().await.map_err(|_| Transport)
+        tx.finish().map_err(transport_failure)?;
+        stream.complete().await.map_err(transport_failure)
     }
 }
 

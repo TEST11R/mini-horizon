@@ -57,6 +57,9 @@ async fn native_persistent_workflow_cycle() {
 }
 
 async fn application_cycle(persistent: bool) {
+    let diagnostic_start = std::time::Instant::now();
+    let stage = |name: &str| eprintln!("native cycle stage={name} elapsed={:?}", diagnostic_start.elapsed());
+    stage("identity-open");
     let dir = std::path::PathBuf::from(std::env::var_os("MH_ANP_FIXTURE").unwrap());
     let identity = |role: &str| {
         Arc::new(
@@ -122,6 +125,26 @@ async fn application_cycle(persistent: bool) {
     )
     .unwrap();
 
+    // Native workflow setup can consume a substantial part of a short
+    // worker grant. Finish both durable submissions before authenticating
+    // the worker; never extend an existing grant to cover setup latency.
+    let next_run = id(&format!("run-{now}-next"));
+    if persistent {
+    lab.create_run(
+        &definition("read", false),
+        &registry,
+        &WorkflowRunRequest {
+            run_id: next_run.clone(),
+            trigger_sequence: now + 1,
+            trigger_digest: sha256_digest(next_run.as_str().as_bytes()),
+            origin: Some(authenticated_origin(now)),
+            created_at_unix: now,
+        },
+    ).unwrap();
+    }
+    stage("run-created");
+    let now = clock.now_unix();
+
     r.sessions.admit(3).unwrap();
     r.agents
         .register(Agent {
@@ -153,6 +176,7 @@ async fn application_cycle(persistent: bool) {
         "worker-generations",
         BoundedName::parse("native-cycle").unwrap(),
     ).unwrap();
+    stage("generation-store-open");
     let runtime = Mutex::new(r);
     if persistent {
         let guard = Guard(true);
@@ -165,18 +189,6 @@ async fn application_cycle(persistent: bool) {
             adapter: &Read,
             clock: &clock,
         };
-        let next_run = id(&format!("run-{now}-next"));
-        lab.create_run(
-            &definition("read", false),
-            &registry,
-            &WorkflowRunRequest {
-                run_id: next_run.clone(),
-                trigger_sequence: now + 1,
-                trigger_digest: sha256_digest(next_run.as_str().as_bytes()),
-                origin: Some(authenticated_origin(now)),
-                created_at_unix: now,
-            },
-        ).unwrap();
         let (links, mut admitted) = workflow_link_queue();
         let (stop, stopped) = tokio::sync::watch::channel(false);
         let service = serve_workflow_until_stopped(
@@ -192,7 +204,7 @@ async fn application_cycle(persistent: bool) {
                 let placement = {
                     let mut r = runtime.lock().unwrap();
                     let p = r.place_worker_job(session, "read", 0, BTreeSet::new(), 1).unwrap();
-                    r.claim_worker_job(&p, session, 90).unwrap();
+                    r.claim_worker_job(&p, session, session.authorized_until.checked_sub(session.now).unwrap().min(90)).unwrap();
                     p
                 };
                 let job = placement.job();
@@ -236,18 +248,21 @@ async fn application_cycle(persistent: bool) {
         ).is_err());
         return;
     }
+    stage("connect-start");
     let (incoming, outgoing) = tokio::join!(server.accept(), client.connect());
+    stage("connect-complete");
     let mut incoming = incoming.unwrap();
     let mut outgoing = outgoing.unwrap();
     let mut connection = WorkerConnection::admit_next(
         &runtime, &generations, &clock, s, &WorkerAuth, WORKER_CREDENTIAL,
     ).unwrap();
+    stage("generation-admitted");
     connection.heartbeat(&WorkerAuth, WORKER_CREDENTIAL).unwrap();
     let s = connection.current_session().unwrap();
     let p = {
         let mut r = runtime.lock().unwrap();
         let placement = r.place_worker_job(s, "read", 0, BTreeSet::new(), 1).unwrap();
-        r.claim_worker_job(&placement, s, 90).unwrap();
+        r.claim_worker_job(&placement, s, s.authorized_until.checked_sub(s.now).unwrap().min(90)).unwrap();
         placement
     };
     let mut nonce = [0; 16];
@@ -296,6 +311,7 @@ async fn application_cycle(persistent: bool) {
         clock: &clock,
     };
     let step = id("step-one");
+    stage("step-exchange-start");
     let (served, received) = tokio::join!(
         d.serve_laboratory_step(
             &mut incoming,
@@ -310,6 +326,8 @@ async fn application_cycle(persistent: bool) {
         ),
         exchange(&mut outgoing, &open, b"item")
     );
+    stage("step-exchange-complete");
+    eprintln!("native cycle results served={served:?} received={received:?}");
     served.unwrap();
     assert_eq!(received.unwrap(), b"inventory");
     assert_eq!(
