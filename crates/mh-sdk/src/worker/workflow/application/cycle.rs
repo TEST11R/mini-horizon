@@ -47,6 +47,16 @@ impl IdempotentWorkflowAdapter for Read {
 #[tokio::test]
 #[ignore = "requires disposable SSDB and a pair of laboratory ANP identities"]
 async fn native_application_cycle() {
+    application_cycle(false).await;
+}
+
+#[tokio::test]
+#[ignore = "requires disposable SSDB and paired laboratory ANP identities"]
+async fn native_persistent_workflow_cycle() {
+    application_cycle(true).await;
+}
+
+async fn application_cycle(persistent: bool) {
     let dir = std::path::PathBuf::from(std::env::var_os("MH_ANP_FIXTURE").unwrap());
     let identity = |role: &str| {
         Arc::new(
@@ -92,9 +102,6 @@ async fn native_application_cycle() {
         sp,
     )
     .unwrap();
-    let (incoming, outgoing) = tokio::join!(server.accept(), client.connect());
-    let mut incoming = incoming.unwrap();
-    let mut outgoing = outgoing.unwrap();
     let path = std::path::PathBuf::from(std::env::var_os("MH_SSDB_FIXTURE").unwrap());
     let (mut r, lab) =
         Runtime::laboratory_ssdb(DeploymentMode::Embedded, &path, "runs", "grants").unwrap();
@@ -147,6 +154,90 @@ async fn native_application_cycle() {
         BoundedName::parse("native-cycle").unwrap(),
     ).unwrap();
     let runtime = Mutex::new(r);
+    if persistent {
+        let guard = Guard(true);
+        let services = WorkflowDispatchServices {
+            registry: &registry,
+            authenticator: &CallerAuth,
+            backend_authorizer: &AllowBackend,
+            write_approver: &Approval(false),
+            destination_guard: &guard,
+            adapter: &Read,
+            clock: &clock,
+        };
+        let next_run = id(&format!("run-{now}-next"));
+        lab.create_run(
+            &definition("read", false),
+            &registry,
+            &WorkflowRunRequest {
+                run_id: next_run.clone(),
+                trigger_sequence: now + 1,
+                trigger_digest: sha256_digest(next_run.as_str().as_bytes()),
+                origin: Some(authenticated_origin(now)),
+                created_at_unix: now,
+            },
+        ).unwrap();
+        let (links, mut admitted) = workflow_link_queue();
+        let (stop, stopped) = tokio::sync::watch::channel(false);
+        let service = serve_workflow_until_stopped(
+            &server, &runtime, &generations, s, &lab, &services,
+            &WorkerAuth, WORKER_CREDENTIAL, links, stopped,
+        );
+        let owner = async {
+            let mut outgoing = client.connect().await.unwrap();
+            let link = admitted.recv().await.unwrap();
+            assert!(link.session.generation > 0);
+            for run in [&run, &next_run] {
+                let session = WorkerSession { now: clock.now_unix(), ..link.session };
+                let placement = {
+                    let mut r = runtime.lock().unwrap();
+                    let p = r.place_worker_job(session, "read", 0, BTreeSet::new(), 1).unwrap();
+                    r.claim_worker_job(&p, session, 90).unwrap();
+                    p
+                };
+                let job = placement.job();
+                let mut nonce = [0; 16];
+                getrandom::fill(&mut nonce).unwrap();
+                let route = || OpenRoute {
+                    service: "inventory", operation: "read",
+                    destination: "workera", capability: &nonce,
+                }.frame(1).unwrap();
+                let open = route();
+                let scope = runtime.lock().unwrap().worker_invocation_scope(
+                    &placement, session, &open,
+                    WorkerInvocation {
+                        caller: "callerA", service: "inventory", nonce,
+                        policy_revision: 1, payload: b"item",
+                    },
+                ).unwrap();
+                lab.grants.insert(&mh_amf::grant_for(scope)).unwrap();
+                let (outcome, result) = tokio::sync::oneshot::channel();
+                assert!(link.jobs.send(GrantedWorkflowStep {
+                    placement, open, caller: "callerA".into(), service: "inventory".into(),
+                    nonce, policy_revision: 1, payload: b"item".to_vec(),
+                    run: run.clone(), step: id("step-one"), lease_seconds: 45,
+                    caller_credential: CALLER_CREDENTIAL.to_vec(), outcome,
+                }).await.is_ok());
+                assert_eq!(exchange(&mut outgoing, &route(), b"item").await.unwrap(), b"inventory");
+                result.await.unwrap().unwrap();
+                assert_eq!(runtime.lock().unwrap().scheduler.state(job),
+                    Some(mh_workload::JobState::Succeeded));
+                assert_eq!(lab.store.get_run(&id("tenantA"), run).unwrap().unwrap().status,
+                    amf_core::workflow_runtime::WorkflowRunStatus::Succeeded);
+            }
+            stop.send(true).unwrap();
+            outgoing.close();
+        };
+        let (served, ()) = tokio::join!(service, owner);
+        assert_eq!(served.unwrap(), 2);
+        assert!(runtime.lock().unwrap().place_worker_job(
+            s, "read", 0, BTreeSet::new(), 1,
+        ).is_err());
+        return;
+    }
+    let (incoming, outgoing) = tokio::join!(server.accept(), client.connect());
+    let mut incoming = incoming.unwrap();
+    let mut outgoing = outgoing.unwrap();
     let mut connection = WorkerConnection::admit_next(
         &runtime, &generations, &clock, s, &WorkerAuth, WORKER_CREDENTIAL,
     ).unwrap();

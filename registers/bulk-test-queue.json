@@ -18,7 +18,8 @@
         "worker"
       ],
       "environment": "srv22075, exact existing ANP/AMF source pins and isolated enrolled SSDB",
-      "source_revision": "b102a8584efeb78eb82ba87405848903adb4bd78"
+      "source_revision": "b102a8584efeb78eb82ba87405848903adb4bd78",
+      "evidence": "Native two-step persistent workflow fixture added; ignored until approved native SSDB + ANP fixture execution."
     },
     {
       "id": "MH-TRUSTED-APPLICATION-SERVER-PROVISIONING",
