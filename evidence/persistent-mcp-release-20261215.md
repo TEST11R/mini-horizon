@@ -1,0 +1,5 @@
+# Native build and distribution evidence — 2026-12-15
+
+Verified on srv22075: persistent workflow source c1f8e0f and shared persistent workflow/MCP source e5919a1 both passed locked offline SDK compilation including test targets (exit 0). The four existing Mini Horizon release binaries built from 3fb5ec0 (exit 0) and their SHA-256 inventory was generated. Those executables do not activate the newer persistent runtime. Focused worker regression at e5919a1 started as job_b3b9201f13e0; exit not yet observed. Native fixture execution and operational external Auth/AMF owner provisioning remain unverified. Do not package the older binaries as the finished persistent application.
+
+Logs in `/data/arcum-lab/terminal-runtime-check.L3cZAHhp`: `mh-persistent-check.log`/`.exit`, `mh-persistent-mcp-check.log`/`.exit`, `mh-latest-release.log`/`.exit` and `.sha256`, `mh-persistent-mcp-tests.log`/`.exit` (pending). Exact new source checkout `mh-persistent-workflow`. Older release checkout `/data/arcum-lab/final-integration.n6ZCcdpz/horizon-lifecycle`, release target `targets/horizon/release`.
