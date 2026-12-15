@@ -1,5 +1,7 @@
 # Changelog
 
+- Worker transport lifecycle: `WorkerConnection` owns one authenticated and durably claimed connection, keeps no credential bytes, rechecks the stored generation and current liveness before a scheduler operation, requires independent authentication for each heartbeat, and retires its exact local link on denial or explicit shutdown. A superseded connection cannot disconnect a newer generation. Drop is best effort; normal shutdown calls disconnect explicitly. The native application-cycle fixture now uses this connection lifecycle. It does not start a network service, create an authority grant, or qualify production. Compilation and native verification remain pending.
+
 - Worker operation custody now requires an independently supplied application-scoped `WorkerGenerations` store. Durable generation is checked before worker authorization and destination grant consumption, and again at workflow/MCP result disclosure boundaries; missing, superseded or unreadable generations fail closed without acquiring the scheduler lock for the store read. The native application-cycle fixture uses `MH_WORKER_GENERATIONS_CONNECTION` and a durable admission claim. Local visible-guest execution checks at start and result collection; it is still operator-only and the production ZERO gate remains closed. No claim of atomic cross-process revocation, production service startup or qualification. Compile and native runtime checks pending.
 
 ## Unreleased

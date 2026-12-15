@@ -12,7 +12,7 @@ use anp_core::local::{
     discovery::{Candidate, ConfiguredPeers, PeerDefinition, TransportKind},
     EndpointId, SCHEMA_VERSION,
 };
-use crate::worker::AuthenticatedWorkerSession;
+use crate::worker::WorkerConnection;
 use mh_agent::{Agent, AgentId};
 use mh_anp::{
     pinned::{DraftIdentity, TlsCredentials},
@@ -146,14 +146,18 @@ async fn native_application_cycle() {
         "worker-generations",
         BoundedName::parse("native-cycle").unwrap(),
     ).unwrap();
-    let authenticated = AuthenticatedWorkerSession::verify_and_claim_generation(
-        s, &WorkerAuth, WORKER_CREDENTIAL, &clock, &generations,
+    let runtime = Mutex::new(r);
+    let mut connection = WorkerConnection::admit(
+        &runtime, &generations, &clock, s, &WorkerAuth, WORKER_CREDENTIAL,
     ).unwrap();
-    r.connect_authenticated_worker(authenticated).unwrap();
-    let p = r
-        .place_worker_job(s, "read", 0, BTreeSet::new(), 1)
-        .unwrap();
-    r.claim_worker_job(&p, s, 90).unwrap();
+    connection.heartbeat(&WorkerAuth, WORKER_CREDENTIAL).unwrap();
+    let s = connection.current_session().unwrap();
+    let p = {
+        let mut r = runtime.lock().unwrap();
+        let placement = r.place_worker_job(s, "read", 0, BTreeSet::new(), 1).unwrap();
+        r.claim_worker_job(&placement, s, 90).unwrap();
+        placement
+    };
     let mut nonce = [0; 16];
     getrandom::fill(&mut nonce).unwrap();
     let open = mh_anp::routing::OpenRoute {
@@ -171,11 +175,10 @@ async fn native_application_cycle() {
         policy_revision: 1,
         payload: b"item",
     };
-    let scope = r
+    let scope = runtime.lock().unwrap()
         .worker_invocation_scope(&p, s, &open, invocation())
         .unwrap();
     lab.grants.insert(&mh_amf::grant_for(scope)).unwrap();
-    let runtime = Mutex::new(r);
     let custody = super::super::WorkerCustody {
         runtime: &runtime,
         placement: &p,
@@ -229,6 +232,8 @@ async fn native_application_cycle() {
             .status,
         amf_core::workflow_runtime::WorkflowRunStatus::Succeeded
     );
+    connection.disconnect().unwrap();
+    assert!(connection.current_session().is_err());
 }
 const WORKER_CREDENTIAL: &[u8] = b"workflow-dispatch-worker-credential";
 const CALLER_CREDENTIAL: &[u8] = b"workflow-dispatch-caller-credential";

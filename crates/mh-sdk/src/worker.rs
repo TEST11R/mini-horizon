@@ -122,6 +122,127 @@ impl<'a> AuthenticatedWorkerSession<'a> {
     }
 }
 
+/// Owns the authenticated lifecycle of one existing worker transport.
+/// Credentials are supplied per authentication; this handle never stores them.
+/// A failed heartbeat or generation check retires the local link. Reconnection
+/// requires a strictly newer durable claim, not resurrection of this handle.
+#[must_use]
+pub struct WorkerConnection<'a> {
+    runtime: &'a std::sync::Mutex<Runtime>,
+    generations: &'a WorkerGenerations,
+    clock: &'a dyn WorkflowClock,
+    session: Option<WorkerSession<'a>>,
+}
+
+impl<'a> WorkerConnection<'a> {
+    pub fn admit<A: WorkflowWorkerAuthenticator>(
+        runtime: &'a std::sync::Mutex<Runtime>,
+        generations: &'a WorkerGenerations,
+        clock: &'a dyn WorkflowClock,
+        session: WorkerSession<'a>,
+        authority: &A,
+        credential: &[u8],
+    ) -> Result<Self, WorkError> {
+        let proof = AuthenticatedWorkerSession::verify_and_claim_generation(
+            session, authority, credential, clock, generations,
+        )?;
+        let admitted = proof.session;
+        runtime
+            .lock()
+            .map_err(|_| WorkError::DestinationDenied)?
+            .connect_authenticated_worker(proof)?;
+        let mut connection = Self {
+            runtime,
+            generations,
+            clock,
+            session: Some(admitted),
+        };
+        connection.current_session()?;
+        Ok(connection)
+    }
+
+    /// A transport heartbeat requires fresh independent authentication and
+    /// checks the persistent fence outside the scheduler lock.
+    pub fn heartbeat<A: WorkflowWorkerAuthenticator>(
+        &mut self,
+        authority: &A,
+        credential: &[u8],
+    ) -> Result<(), WorkError> {
+        let result = (|| {
+            let previous = self.session.ok_or(WorkError::DestinationDenied)?;
+            let proof = AuthenticatedWorkerSession::verify_current_generation(
+                previous, authority, credential, self.clock, self.generations,
+            )?;
+            let refreshed = proof.session;
+            self.runtime
+                .lock()
+                .map_err(|_| WorkError::DestinationDenied)?
+                .authenticated_worker_heartbeat(proof)?;
+            self.session = Some(refreshed);
+            Ok(())
+        })();
+        if result.is_err() {
+            let _ = self.disconnect();
+        }
+        result
+    }
+
+    /// Current scheduler admission only, not a new execution grant. Call at
+    /// operation boundaries, not in a tight polling loop. WorkerCustody and
+    /// independent destination authorization remain mandatory for dispatch.
+    pub fn current_session(&mut self) -> Result<WorkerSession<'a>, WorkError> {
+        let result = (|| {
+            let session = self.session.ok_or(WorkError::DestinationDenied)?;
+            let now = self.clock.now_unix();
+            if now < session.now || now >= session.authorized_until {
+                return Err(WorkError::DestinationDenied);
+            }
+            let tenant = BoundedName::parse(session.tenant)
+                .map_err(|_| WorkError::DestinationDenied)?;
+            let agent = BoundedName::parse(session.agent)
+                .map_err(|_| WorkError::DestinationDenied)?;
+            self.generations.require_current(&tenant, &agent, session.generation)
+                .map_err(|_| WorkError::DestinationDenied)?;
+            let checked = self.clock.now_unix();
+            if checked < now || checked >= session.authorized_until {
+                return Err(WorkError::DestinationDenied);
+            }
+            let current = WorkerSession { now: checked, ..session };
+            self.runtime.lock().map_err(|_| WorkError::DestinationDenied)?
+                .live_worker(current)?;
+            self.session = Some(current);
+            Ok(current)
+        })();
+        if result.is_err() {
+            let _ = self.disconnect();
+        }
+        result
+    }
+
+    /// Explicit transport shutdown. Retain the durable generation: no stale
+    /// callback can reuse it. A delayed shutdown never retires a newer link.
+    pub fn disconnect(&mut self) -> Result<(), WorkError> {
+        let Some(session) = self.session.take() else {
+            return Ok(());
+        };
+        self.runtime.lock().map_err(|_| WorkError::DestinationDenied)?
+            .disconnect_worker(session)
+    }
+}
+
+impl Drop for WorkerConnection<'_> {
+    fn drop(&mut self) {
+        // Explicit disconnect is required for deterministic shutdown. Avoid
+        // deadlocking if unwinding while the embedding holds the scheduler
+        // lock; in that case the existing heartbeat window bounds liveness.
+        if let Some(session) = self.session.take() {
+            if let Ok(mut runtime) = self.runtime.try_lock() {
+                let _ = runtime.disconnect_worker(session);
+            }
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct Placement {
     reservation: mh_workload::Reservation,
@@ -628,6 +749,63 @@ mod tests {
         let expired = heartbeat_auth(newer).unwrap();
         clock.0.set(15);
         assert!(restarted.authenticated_worker_heartbeat(expired).is_err());
+    }
+
+    #[test]
+    fn worker_connection_retires_failed_heartbeat_and_superseded_links() {
+        use std::{cell::Cell, sync::Mutex};
+
+        struct Authority(Cell<bool>);
+        impl WorkflowWorkerAuthenticator for Authority {
+            fn authorize_worker(&self, _: &Identifier, _: &Identifier, digest: &str,
+                _: u64) -> Option<u64> {
+                (self.0.get() && digest == amf_contracts::sha256_digest(&[1; 16]))
+                    .then_some(19)
+            }
+        }
+        struct Clock(Cell<u64>);
+        impl WorkflowClock for Clock {
+            fn now_unix(&self) -> u64 { self.0.get() }
+        }
+
+        let (r, session) = fixture();
+        let runtime = Mutex::new(r);
+        let clock = Clock(Cell::new(10));
+        let authority = Authority(Cell::new(true));
+        let generations = WorkerGenerations::from_store(
+            Box::new(amf_storage::MemoryKvStore::default()),
+            BoundedName::parse("connection-test").unwrap(),
+        );
+        let mut first = WorkerConnection::admit(
+            &runtime, &generations, &clock,
+            WorkerSession { generation: 4, ..session }, &authority, &[1; 16],
+        ).unwrap();
+        clock.0.set(11);
+        first.heartbeat(&authority, &[1; 16]).unwrap();
+        let old = first.current_session().unwrap();
+        authority.0.set(false);
+        assert!(first.heartbeat(&authority, &[1; 16]).is_err());
+        assert!(runtime.lock().unwrap().live_worker(old).is_err());
+        authority.0.set(true);
+        assert!(WorkerConnection::admit(
+            &runtime, &generations, &clock,
+            WorkerSession { generation: 4, ..session }, &authority, &[1; 16],
+        ).is_err());
+        let mut second = WorkerConnection::admit(
+            &runtime, &generations, &clock,
+            WorkerSession { generation: 5, ..session }, &authority, &[1; 16],
+        ).unwrap();
+        let mut third = WorkerConnection::admit(
+            &runtime, &generations, &clock,
+            WorkerSession { generation: 6, ..session }, &authority, &[1; 16],
+        ).unwrap();
+        assert!(second.current_session().is_err());
+        let current = third.current_session().unwrap();
+        drop(second);
+        assert!(runtime.lock().unwrap().live_worker(current).is_ok());
+        third.disconnect().unwrap();
+        assert!(runtime.lock().unwrap().live_worker(current).is_err());
+        assert!(third.current_session().is_err());
     }
 
     #[test]

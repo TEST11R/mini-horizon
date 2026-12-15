@@ -5,6 +5,21 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-WORKER-CONNECTION-LIFECYCLE",
+      "work": "Compile and exercise authenticated connection admission, denied heartbeat retirement, stale generation, delayed disconnect isolation, and the native application cycle using the lifecycle handle.",
+      "status": "pending",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-sdk",
+        "worker_connection_retires_failed_heartbeat_and_superseded_links"
+      ],
+      "environment": "pinned Rust; native application cycle separately requires isolated SSDB and ANP identities",
+      "source_revision": "parent 7b280b7 plus worker connection lifecycle"
+    },
+    {
       "id": "MH-DURABLE-OPERATION-CUSTODY",
       "work": "Verify native worker admission claim, generation supersession before grant consumption and result disclosure, cross-process replacement, failed reads, bounded SSDB pacing, and application-cycle regression.",
       "status": "pending",
