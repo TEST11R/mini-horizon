@@ -17,7 +17,8 @@
         "worker_connection_retires_failed_heartbeat_and_superseded_links"
       ],
       "environment": "pinned Rust; native application cycle separately requires isolated SSDB and ANP identities",
-      "source_revision": "parent 7b280b7 plus worker connection lifecycle"
+      "source_revision": "parent 7b280b7 plus worker connection lifecycle",
+      "evidence": "36d85aa: native Rust compile and 12/12 executed focused tests passed on srv22075; four integration fixtures remain ignored; evidence/worker-lifecycle-20261215.md"
     },
     {
       "id": "MH-DURABLE-OPERATION-CUSTODY",
@@ -32,13 +33,24 @@
         "worker"
       ],
       "environment": "isolated pinned Rust lab; MH_SSDB_FIXTURE and fresh MH_WORKER_GENERATIONS_CONNECTION for native application cycle; independent ANP identities",
-      "source_revision": "parent bb58965 plus durable operation custody"
+      "source_revision": "parent bb58965 plus durable operation custody",
+      "evidence": "7b280b7: 11 passed, 4 ignored; 36d85aa: 12 passed, 4 ignored; native fixture pending"
     },
     {
       "id": "MH-WORKER-GENERATION-NATIVE-REOPEN",
       "work": "Verify generation claims across SSDB adapter reopen on a fresh disposable table; qualify engine restart and active scheduler ownership separately.",
       "status": "pending",
-      "command": ["cargo", "test", "--locked", "-p", "mh-ssdb", "--lib", "worker_generation_survives_reopening_native_store", "--", "--ignored"],
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-ssdb",
+        "--lib",
+        "worker_generation_survives_reopening_native_store",
+        "--",
+        "--ignored"
+      ],
       "environment": "non-root native lab with MH_WORKER_GENERATIONS_CONNECTION pointing at the fresh disposable worker-generations key/value table",
       "source_revision": "parent a2a5ef0d47b8b1609efe3ea1ca02062d2c34df8a plus the worker generation fence"
     },
@@ -46,7 +58,16 @@
       "id": "MH-AUTHENTICATED-WORKER-LIFECYCLE-STARTUP",
       "work": "Verify the authenticated worker lifecycle with live SSDB, independently provisioned worker authority, and fresh authentication after process restart or revocation.",
       "status": "pending",
-      "command": ["cargo", "test", "--locked", "-p", "mh-sdk", "native_application_cycle", "--", "--ignored"],
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-sdk",
+        "native_application_cycle",
+        "--",
+        "--ignored"
+      ],
       "environment": "disposable non-root deployment with pinned SSDB and independently provisioned ANP identities and worker authenticator",
       "source_revision": "parent 8757631a7b8810cf90acc26af9edd4643aa5a3c4 plus authenticated worker lifecycle"
     },
@@ -54,7 +75,12 @@
       "id": "MH-SIGNED-RELEASE-ROLLBACK-LIFECYCLE",
       "work": "Exercise signed revision selection and rollback with real built artifacts, a stopped disposable service and separate persistent state.",
       "status": "pending",
-      "command": ["python3", "-B", "installers/bundle.py", "select"],
+      "command": [
+        "python3",
+        "-B",
+        "installers/bundle.py",
+        "select"
+      ],
       "environment": "isolated non-root Linux x86_64, OpenSSL 3.5+, two verified release slots",
       "source_revision": "parent a279de07a51b1201a284710e3fe9b363e5f6d39e plus signed release selection"
     },
