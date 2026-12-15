@@ -1,0 +1,5 @@
+# Persistent workflow source and build continuation
+
+Persistent workflow implementation a8862df and native two-step fixture 29136a3/c1f8e0f published. Exact source c1f8e0f86ac36dfb7b7c4aaddf95a7c7d0522797 is checked out at /data/arcum-lab/terminal-runtime-check.L3cZAHhp/mh-persistent-workflow on srv22075. `cargo check --locked --offline -p mh-sdk --tests` started as job_52352fa1dc3e; compiler still building dependencies, no exit result observed. The previous 3fb5ec0 SDK release build (job_89520089d702) is also running; do not label its binaries as the new revision. The native persistent two-step fixture is ignored and requires approved disposable SSDB and ANP identities. Previous native fixture provisioning restrictions remain in force. The independent grant owner, live Auth/AMF providers, executable activation, MCP service and operational signed install remain open.
+
+Logs in `/data/arcum-lab/terminal-runtime-check.L3cZAHhp`: `mh-persistent-check.log` and `.exit`, `mh-latest-release.log` and `.exit`. No native service or production activation.
