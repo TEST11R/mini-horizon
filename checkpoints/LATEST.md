@@ -1,5 +1,7 @@
 # Latest checkpoint
 
+Recovered on-disk native verification for 3fb5ec0e60e94edf2003284c2889fafc0a8bca3d on srv22075: configured application server compiled as part of `cargo test --locked --offline -p mh-sdk --lib worker`; exit 0, 12 passed, 0 failed, 4 ignored. Client predecessor 055fbbc also exited 0 with the same counts. Native configured-peer exchanges and actual persistent workflow/MCP destination service remain pending; no new production gate is closed.
+
 Destination provisioning: `configured_application_server` opens the existing protected local ANP identity, verifies exact local and distinct peer pins, loads private TLS and binds the existing bounded application server. SDK consumers can now provision either endpoint without duplicating ANP setup. Binding is not a destination grant, worker admission, execution or production permit. A persistent authorized destination process remains necessary.
 
 Native evidence recovered at 055fbbcca01cdd6bfe2f0e09f1e62f991b592d79: Rust 1.89.0 on srv22075, `cargo test --locked --offline -p mh-sdk --lib worker` exit 0, 12 passed, 0 failed, 4 ignored, 29 filtered. The configured client helper compiles; its actual identity/transport fixtures and the newly added server helper are not yet qualified.

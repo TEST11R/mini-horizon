@@ -16,7 +16,8 @@
         "mh-sdk"
       ],
       "environment": "srv22075 isolated pinned Rust and separate laboratory ANP identities",
-      "source_revision": "parent 055fbbc plus configured server helper"
+      "source_revision": "parent 055fbbc plus configured server helper",
+      "evidence": "3fb5ec0: configured client/server source compiled and 12 focused tests passed, 4 ignored; actual configured ANP exchange and service activation not verified."
     },
     {
       "id": "MH-TRUSTED-APPLICATION-CLIENT-PROVISIONING",
@@ -31,7 +32,7 @@
       ],
       "environment": "srv22075 pinned Rust and independently provisioned ANP identities",
       "source_revision": "parent c8c5bbb plus configured application client helper",
-      "evidence": "Native evidence recovered at 055fbbcca01cdd6bfe2f0e09f1e62f991b592d79: Rust 1.89.0 on srv22075, `cargo test --locked --offline -p mh-sdk --lib worker` exit 0, 12 passed, 0 failed, 4 ignored, 29 filtered. The configured client helper compiles; its actual identity/transport fixtures and the newly added server helper are not yet qualified."
+      "evidence": "3fb5ec0: configured client/server source compiled and 12 focused tests passed, 4 ignored; actual configured ANP exchange and service activation not verified."
     },
     {
       "id": "MH-APPLICATION-SERVER-CONSUMER-EXPORT",
@@ -46,7 +47,7 @@
       ],
       "environment": "authorized pinned Rust lab",
       "source_revision": "parent a54b18a plus existing ANP server re-export",
-      "evidence": "c8c5bbb: 12 passed, 0 failed, 4 ignored; build and worker suite exit 0 on srv22075; live service not qualified."
+      "evidence": "3fb5ec0: configured client/server source compiled and 12 focused tests passed, 4 ignored; actual configured ANP exchange and service activation not verified."
     },
     {
       "id": "MH-WORKER-ENROLLMENT-BEFORE-CAS",
