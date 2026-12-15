@@ -1,5 +1,9 @@
 # Latest checkpoint
 
+Destination provisioning: `configured_application_server` opens the existing protected local ANP identity, verifies exact local and distinct peer pins, loads private TLS and binds the existing bounded application server. SDK consumers can now provision either endpoint without duplicating ANP setup. Binding is not a destination grant, worker admission, execution or production permit. A persistent authorized destination process remains necessary.
+
+Native evidence recovered at 055fbbcca01cdd6bfe2f0e09f1e62f991b592d79: Rust 1.89.0 on srv22075, `cargo test --locked --offline -p mh-sdk --lib worker` exit 0, 12 passed, 0 failed, 4 ignored, 29 filtered. The configured client helper compiles; its actual identity/transport fixtures and the newly added server helper are not yet qualified.
+
 Trusted consumer provisioning: `configured_application_client` opens the existing locally sealed ANP identity through a protected passphrase reader, checks the independently configured local and peer pins, loads the existing private TLS directory and builds the bounded application client without connecting. No new transport or execution authority. The SDK re-exports this helper for ordinary application startup. Compile and exact local identity fixture checks pending.
 
 Recovered native SDK test evidence at c8c5bbbd45314e6a0471fc9597d7bd2c87e6fe50 on srv22075: `cargo test --locked --offline -p mh-sdk --lib worker` exited 0, 12 passed, zero failed, four ignored, 29 filtered out. The enrollment-before-CAS checks and existing application-server export compile. Native application-cycle and production gates remain open.

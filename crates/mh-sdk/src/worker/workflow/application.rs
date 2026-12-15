@@ -13,7 +13,7 @@ use amf_core::{
     },
 };
 pub use mh_anp::routing::OpenRoute;
-pub use mh_anp::pinned::configured_application_client;
+pub use mh_anp::pinned::{configured_application_client, configured_application_server};
 pub use mh_anp::{
     ApplicationClient, ApplicationClientSession, ApplicationRoute, ApplicationServer, ApplicationServerSession,
     ApplicationStreamGrant, KeyProvider, MAX_APPLICATION_BYTES, MAX_APPLICATION_CHUNK,

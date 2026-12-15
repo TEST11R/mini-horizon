@@ -56,6 +56,43 @@ pub fn configured_application_client(
 }
 
 
+/// Open the existing pinned application listener from a distinct local
+/// identity and independently configured peer. This explicit application
+/// transport supplies no destination grant, execution or production permit.
+pub fn configured_application_server(
+    local: SocketAddr,
+    peer: SocketAddr,
+    identity_directory: &std::path::Path,
+    passphrase: impl std::io::Read,
+    local_pin: [u8; 48],
+    peer_pin: [u8; 48],
+) -> Result<crate::ApplicationServer<impl KeyProvider + Send + Sync + 'static>, TransportError> {
+    use anp_core::local::{
+        discovery::{Candidate, PeerDefinition, TransportKind},
+        EndpointId, SCHEMA_VERSION,
+    };
+    if local_pin == [0; 48] || peer_pin == [0; 48] || local_pin == peer_pin
+        || local.port() == 0 || peer.port() == 0 || local == peer
+    {
+        return Err(TransportError::Configuration);
+    }
+    let identity = Arc::new(DraftIdentity::open_local(identity_directory, passphrase)?);
+    if identity.pin() != local_pin {
+        return Err(TransportError::Policy);
+    }
+    let tls = TlsCredentials::from_private_directory(&identity_directory.join("tls"))?;
+    let entry = |pin, address| PeerDefinition {
+        endpoint: EndpointId::from_pinned_bytes(pin),
+        candidates: vec![Candidate { priority: 1, transport: TransportKind::Quic, address }],
+    };
+    let peers = ConfiguredPeers::from_local_config(
+        SCHEMA_VERSION, vec![entry(local_pin, local), entry(peer_pin, peer)],
+    ).map_err(|_| TransportError::Configuration)?;
+    crate::ApplicationServer::bind_configured(
+        &peers, local, peer, tls, identity, peer_pin,
+    )
+}
+
 /// Explicit loopback-only draft transport for a local operator. It performs
 /// the canonical pinned identity proof over real hybrid QUIC. It does not
 /// enable the reviewed configured transport, application streams or effects.
