@@ -5,6 +5,22 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-PERSISTENT-WORKFLOW-DESTINATION",
+      "work": "Compile and exercise persistent independently approved workflow service with two exact grants, durable generation replacement, idle reconnect, stop drainage and denied or lost result handling using the real ANP/SSDB fixture. Wire actual owner and deployment providers to executable; do not open production gates.",
+      "status": "pending",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-sdk",
+        "--lib",
+        "worker"
+      ],
+      "environment": "srv22075, exact existing ANP/AMF source pins and isolated enrolled SSDB",
+      "source_revision": "b102a8584efeb78eb82ba87405848903adb4bd78"
+    },
+    {
       "id": "MH-TRUSTED-APPLICATION-SERVER-PROVISIONING",
       "work": "Compile the protected server provisioning helper, then test distinct enrolled identity, peer pin, configured endpoint, TLS and native authenticated application exchange with independent worker authority.",
       "status": "pending",

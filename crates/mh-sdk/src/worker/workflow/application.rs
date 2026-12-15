@@ -1,6 +1,9 @@
 //! Explicit laboratory entry points. The owner pins the peer and provisions
 //! the route, worker credentials and workflow identifiers out of band.
 use super::*;
+
+mod service;
+pub use service::{serve_workflow_until_stopped, workflow_link_queue, GrantedWorkflowStep, WorkflowLink, MAX_PENDING_WORKFLOW_STEPS};
 use amf_core::{
     dispatch::{BackendAuthorizer, PrincipalAuthenticator, WriteApprover},
     workflow_dispatch::{
