@@ -1,5 +1,7 @@
 # Latest checkpoint
 
+Re-export the existing pinned ANP ApplicationServer from the same SDK application boundary as ApplicationClient and ApplicationServerSession, so independently configured consumers can own a persistent destination listener without duplicating ANP or linking its internals. No new transport, grant or release permission.
+
 Worker admission now checks local registered tenant, Agent kind, credential, budget, control epoch and deadline after independent authentication but before durable generation allocation. The local admission check is repeated after CAS; an intervening revocation cannot admit a connection. No scheduler lock is held during storage or external Auth. The regression exercises stale credential, foreign tenant, invalid control epoch and explicit generation jumps without superseding a valid connection. M14 remains partial; no singleton MCP, execution or production gate changes. Compilation pending for this revision.
 
 Next-generation verification at edc0d00c9ad80b61c99d24c35bb3851c369ab5de on srv22075: `cargo test --locked --offline -p mh-ssdb worker_generations` exited 0; three tests passed, one native-store fixture ignored. The new atomic allocation test passed (tenant separation, concurrent CAS, supersession, overflow refusal). The subsequent SDK worker test was still running when inspected; no result is claimed. The persistent application service and native workflow cycle remain unqualified.

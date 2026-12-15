@@ -5,6 +5,20 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-APPLICATION-SERVER-CONSUMER-EXPORT",
+      "work": "Compile pinned SDK consumer server re-export and exercise independently configured persistent destination listener in the Terminal integration candidate.",
+      "status": "pending",
+      "command": [
+        "cargo",
+        "check",
+        "--locked",
+        "-p",
+        "mh-sdk"
+      ],
+      "environment": "authorized pinned Rust lab",
+      "source_revision": "parent a54b18a plus existing ANP server re-export"
+    },
+    {
       "id": "MH-WORKER-ENROLLMENT-BEFORE-CAS",
       "work": "Compile and run worker regression; verify rejected local enrollment never advances durable generation, while successful admission revalidates after CAS.",
       "status": "pending",
