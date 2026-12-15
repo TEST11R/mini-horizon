@@ -325,9 +325,9 @@ where
                 return Err(Denied);
             }
         };
+        let (jobs, mut pending) = mpsc::channel(MAX_PENDING_WORKFLOW_STEPS);
         let result: Result<(), ApplicationError> = async {
             let session = connection.current_session().map_err(|_| Custody)?;
-            let (jobs, mut pending) = mpsc::channel(MAX_PENDING_WORKFLOW_STEPS);
             links.try_send(ApplicationLink { session, jobs }).map_err(|_| Custody)?;
             for _ in 0..MAX_STEPS_PER_LINK {
                 if stopped(&stop) || links.is_closed() {
@@ -367,11 +367,21 @@ where
             }
             Ok(())
         }.await;
+        // A retired generation must give every accepted queue entry a
+        // definite outcome. Never leave an owner waiting on a dropped sender
+        // or carry its work into the next authenticated connection.
+        deny_pending(&mut pending);
         transport.close();
         let retired = connection.disconnect().map_err(|_| Custody);
         result?;
         retired?;
-        // Dropping pending work here cannot start it on another generation.
+    }
+}
+
+fn deny_pending<W: WorkItem>(pending: &mut mpsc::Receiver<W>) {
+    pending.close();
+    while let Ok(work) = pending.try_recv() {
+        let _ = work.finish(Err(Denied));
     }
 }
 
@@ -382,6 +392,26 @@ fn stopped(stop: &watch::Receiver<bool>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[derive(Debug)]
+    struct Queued(oneshot::Sender<Result<(), ApplicationError>>);
+    impl WorkItem for Queued {
+        fn valid(&self) -> bool { true }
+        fn finish(self, result: Result<(), ApplicationError>) -> bool {
+            self.0.send(result).is_ok()
+        }
+    }
+    #[test]
+    fn retirement_denies_every_queued_step() {
+        let (tx, mut pending) = mpsc::channel(2);
+        let (first, first_result) = oneshot::channel();
+        let (second, second_result) = oneshot::channel();
+        tx.try_send(Queued(first)).unwrap();
+        tx.try_send(Queued(second)).unwrap();
+        deny_pending(&mut pending);
+        assert!(matches!(first_result.blocking_recv(), Ok(Err(Denied))));
+        assert!(matches!(second_result.blocking_recv(), Ok(Err(Denied))));
+        assert!(tx.is_closed());
+    }
     #[test]
     fn owner_link_queue_is_bounded_and_shutdown_is_fail_closed() {
         let (tx, rx) = workflow_link_queue();

@@ -5,6 +5,23 @@
   "policy": "Implementation first; consolidated checks after the source batch. No gate closes without evidence.",
   "pending": [
     {
+      "id": "MH-WORKER-RETIRED-QUEUE-RESULT",
+      "status": "pending",
+      "work": "Verify that every admitted but unstarted workflow or MCP item receives an explicit denied outcome when its authenticated worker link retires; confirm no item crosses a new generation.",
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "mh-sdk",
+        "--lib",
+        "retirement_denies_every_queued_step"
+      ],
+      "environment": "srv22075 pinned Rust 1.89 and existing Cargo cache",
+      "source_revision": "working tree based on 3e5fa9be8d63a1b0141cce762ea97fee50555f58",
+      "evidence": "source changed; compile and test pending"
+    },
+    {
       "id": "MH-PERSISTENT-MCP-DESTINATION",
       "status": "pending",
       "work": "Compile shared worker lifecycle and exact guarded MCP destination; verify live independently granted repeated calls, token and connector revocation, shutdown and result uncertainty. Wire actual owner and service startup.",
