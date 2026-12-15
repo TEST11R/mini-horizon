@@ -30,6 +30,7 @@ pub struct WorkerSession<'a> {
 pub struct AuthenticatedWorkerSession<'a> {
     session: WorkerSession<'a>,
     clock: &'a dyn WorkflowClock,
+    generation_claimed: bool,
 }
 
 impl<'a> AuthenticatedWorkerSession<'a> {
@@ -49,7 +50,11 @@ impl<'a> AuthenticatedWorkerSession<'a> {
             .map_err(|_| WorkError::DestinationDenied)?;
         session.now = now;
         session.authorized_until = session.authorized_until.min(proof.expires_at_unix());
-        Ok(Self { session, clock })
+        Ok(Self {
+            session,
+            clock,
+            generation_claimed: false,
+        })
     }
 
     /// Authenticate and reserve this connection generation before acquiring
@@ -61,7 +66,7 @@ impl<'a> AuthenticatedWorkerSession<'a> {
         clock: &'a dyn WorkflowClock,
         generations: &WorkerGenerations,
     ) -> Result<Self, WorkError> {
-        let verified = Self::verify(session, authority, credential, clock)?;
+        let mut verified = Self::verify(session, authority, credential, clock)?;
         if verified.session.now >= verified.session.authorized_until {
             return Err(WorkError::DestinationDenied);
         }
@@ -71,6 +76,7 @@ impl<'a> AuthenticatedWorkerSession<'a> {
         generations
             .claim(&tenant, &worker, session.generation)
             .map_err(|_| WorkError::DestinationDenied)?;
+        verified.generation_claimed = true;
         Ok(verified)
     }
 
@@ -138,11 +144,16 @@ impl WorkerLink {
 }
 
 impl Runtime {
-    /// Admit a connection using independently authenticated worker credentials.
+    /// Admit a connection only after independent authentication and a durable
+    /// generation claim. Fresh authentication alone is sufficient for a
+    /// heartbeat on an already admitted connection, not for a new connection.
     pub fn connect_authenticated_worker(
         &mut self,
         session: AuthenticatedWorkerSession<'_>,
     ) -> Result<(), WorkError> {
+        if !session.generation_claimed {
+            return Err(WorkError::DestinationDenied);
+        }
         self.connect_worker(session.current()?)
     }
 
@@ -528,11 +539,19 @@ mod tests {
             )
         };
         assert!(persistent_auth(next, &[0; 16]).is_err());
+        assert!(matches!(
+            runtime.connect_authenticated_worker(auth(next).unwrap()),
+            Err(WorkError::DestinationDenied)
+        ));
         runtime
             .connect_authenticated_worker(persistent_auth(next, &[1; 16]).unwrap())
             .unwrap();
         let (mut restarted, _) = fixture();
         assert!(persistent_auth(next, &[1; 16]).is_err());
+        assert!(matches!(
+            restarted.connect_authenticated_worker(auth(next).unwrap()),
+            Err(WorkError::DestinationDenied)
+        ));
         restarted
             .connect_authenticated_worker(
                 persistent_auth(
