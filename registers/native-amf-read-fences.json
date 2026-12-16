@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "status": "pending",
+  "base_revision": "023e8a2dab09d4f42dba824651343af6f37d1945",
+  "canonical_amf_revision": "7de558f1e154516609ca80a6eebb870ed09536de",
+  "dependency_check": {
+    "locked": true,
+    "offline": true,
+    "exit": 0,
+    "native_clients": 1
+  },
+  "amf": {
+    "unit_passed": 8,
+    "native_passed": 1,
+    "native_ignored": 0,
+    "clippy_exit": 0
+  },
+  "sdk_debug": {
+    "build_exit": 0,
+    "cycle_exit": 101,
+    "passed": 0,
+    "failed": 1,
+    "ignored": 0,
+    "filtered": 47,
+    "duration_seconds": 59.76,
+    "native_connections": 53,
+    "error": "canonical transport Timeout"
+  },
+  "optimized_native": "pending",
+  "operational_complete": false
+}

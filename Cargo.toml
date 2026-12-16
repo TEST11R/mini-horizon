@@ -63,10 +63,10 @@ rcgen = { version = "=0.13.2", default-features = false, features = ["aws_lc_rs"
 anp-core = { git = "https://github.com/TEST11R/arcum-protocol-build", rev = "6f2b655b0bff0efe4d2a24af19ab16c7ff384a91" }
 anp-keys-aws-lc = { git = "https://github.com/TEST11R/arcum-protocol-build", rev = "6f2b655b0bff0efe4d2a24af19ab16c7ff384a91" }
 anp-transport-quic = { git = "https://github.com/TEST11R/arcum-protocol-build", rev = "6f2b655b0bff0efe4d2a24af19ab16c7ff384a91" }
-amf-contracts = { git = "https://github.com/TEST11R/arcum-amf", rev = "11e70ad36e7e586ab9de1e8e9dd64447a3575960" }
-amf-guard = { git = "https://github.com/TEST11R/arcum-amf", rev = "11e70ad36e7e586ab9de1e8e9dd64447a3575960" }
-amf-storage = { git = "https://github.com/TEST11R/arcum-amf", rev = "11e70ad36e7e586ab9de1e8e9dd64447a3575960" }
-amf-core = { git = "https://github.com/TEST11R/arcum-amf", rev = "11e70ad36e7e586ab9de1e8e9dd64447a3575960" }
+amf-contracts = { git = "https://github.com/TEST11R/arcum-amf", rev = "7de558f1e154516609ca80a6eebb870ed09536de" }
+amf-guard = { git = "https://github.com/TEST11R/arcum-amf", rev = "7de558f1e154516609ca80a6eebb870ed09536de" }
+amf-storage = { git = "https://github.com/TEST11R/arcum-amf", rev = "7de558f1e154516609ca80a6eebb870ed09536de" }
+amf-core = { git = "https://github.com/TEST11R/arcum-amf", rev = "7de558f1e154516609ca80a6eebb870ed09536de" }
 tokio = { version = "1", default-features = false, features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
