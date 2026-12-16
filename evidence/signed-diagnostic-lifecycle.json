@@ -1,0 +1,122 @@
+{
+  "build": {
+    "source_revision": "c6ba34b396cf9b35e12e925bb9831555ccf832f3",
+    "source_tree": "eaedd0eac5b40708e7d5732127f89dad8ca64ac4",
+    "locked": true,
+    "offline": true,
+    "profile": "release",
+    "files": {
+      "horizon-central": "3fdad4d16758c72c42d348f4ee97cfb3a9bb24850209d32a090e37253ddcd748",
+      "horizon-peer": "bc56ccb5de2dfa572354171a3eb47554b5c7ca0609a2008877b7f8c2c6a70866",
+      "horizon-mcp": "5074fca6c2e753e8fb76cad0b8518846e3780ce92482ef71fe42fe3ecb6e411d",
+      "horizon-visible-guest": "bd41c851090749a423a1ff76d341ca826c69dbfbc6871e240116a8781faf27ce"
+    },
+    "persistent_executable_activation_qualified": false,
+    "production": false,
+    "duration": "13m 39s"
+  },
+  "package": {
+    "revision": "c6ba34b396cf9b35e12e925bb9831555ccf832f3",
+    "signed_fresh_install": true,
+    "upgrade_selection": true,
+    "rollback_selection": true,
+    "persistent_fixture_unchanged": true,
+    "diagnostic_startup_sequence": [
+      "e5919a1a509e692aa2eb3453adecdefec09ad55d",
+      "c6ba34b396cf9b35e12e925bb9831555ccf832f3",
+      "e5919a1a509e692aa2eb3453adecdefec09ad55d"
+    ],
+    "manifest_sha256": "24b169127c48ec057d7c09d648e440a3dd564a14b6dcb8cfe67e6177c742d1dd",
+    "signature_sha256": "ef085a362b10e87fad4b12ae464d550b288efd0e360fad169a170adbdfc8fb1b",
+    "public_key_sha256": "1066477b7ca4b0007e14d16ec916ae42ba3f4e9d2be92ce44456a30de33b8e40",
+    "system_service_qualified": false,
+    "persistent_worker_or_mcp_activation_qualified": false,
+    "production": false
+  },
+  "diagnostic_systemd": {
+    "unit": "arcum-mini-lab-73hlcin8.service",
+    "diagnostic_service_registration_start_stop_upgrade_rollback": true,
+    "runs": [
+      {
+        "revision": "e5919a1a509e692aa2eb3453adecdefec09ad55d",
+        "properties": {
+          "MainPID": "0",
+          "Result": "success",
+          "ExecMainStatus": "0",
+          "ActiveState": "active",
+          "SubState": "exited",
+          "InvocationID": "81943c292fe5426e916e0ab9367ad3fd"
+        },
+        "state_sha256": "d9e4cee9172a9eea49e5e8aee46d0bc56e671d41c0734d73ed597bb8de7c9d5d"
+      },
+      {
+        "revision": "c6ba34b396cf9b35e12e925bb9831555ccf832f3",
+        "properties": {
+          "MainPID": "0",
+          "Result": "success",
+          "ExecMainStatus": "0",
+          "ActiveState": "active",
+          "SubState": "exited",
+          "InvocationID": "0c9d0bbd66124cdca505097a0d76afc0"
+        },
+        "state_sha256": "d9e4cee9172a9eea49e5e8aee46d0bc56e671d41c0734d73ed597bb8de7c9d5d"
+      },
+      {
+        "revision": "e5919a1a509e692aa2eb3453adecdefec09ad55d",
+        "properties": {
+          "MainPID": "0",
+          "Result": "success",
+          "ExecMainStatus": "0",
+          "ActiveState": "active",
+          "SubState": "exited",
+          "InvocationID": "e5ab8eb002e34231a4b6eb7a4c695035"
+        },
+        "state_sha256": "d9e4cee9172a9eea49e5e8aee46d0bc56e671d41c0734d73ed597bb8de7c9d5d"
+      }
+    ],
+    "persistent_state_unchanged": true,
+    "networking": "AF_UNIX only",
+    "persistent_worker_or_mcp_qualified": false,
+    "production": false
+  },
+  "exits": {
+    "mini-current-release": 0,
+    "mini-current-signed": 0,
+    "mini-current-systemd": 0
+  },
+  "independent_rechecks": [
+    "manifest digest",
+    "signature digest",
+    "public verification key digest",
+    "four installed binary digests",
+    "rollback pointer",
+    "fixture unit removed"
+  ],
+  "scope": "laboratory signed binary distribution and diagnostic systemd lifecycle; no persistent worker/MCP or production qualification",
+  "tool": {
+    "openssl": "3.5.10",
+    "sha256": "ca483633e926ef0260bb46de18469a93537c23c9333eae89e4674e413c17d2b4",
+    "signature": "ML-DSA-65",
+    "signing_key": "new isolated laboratory key; no existing private key reused or exported"
+  },
+  "commands": [
+    "cargo build --release --locked --offline --bin horizon-central --bin horizon-peer --bin horizon-mcp --bin horizon-visible-guest (existing locked directory registry)",
+    "existing installers/install.py stage_binaries under dedicated non-root laboratory identity",
+    "existing installers/bundle.py pack, verify, install, verify, select (each revision independently verified)",
+    "disposable systemd Type=oneshot RemainAfterExit=yes; User=65534; NoNewPrivileges=yes; AF_UNIX only; stopped before selection; exact invocation journal checked; own unit stopped and removed"
+  ],
+  "actual_output": [
+    "Finished release profile [optimized] in 13m 39s",
+    "Signed Mini Horizon laboratory binaries verified.",
+    "Signed Mini Horizon laboratory release selected for the next start: c6ba34b396cf9b35e12e925bb9831555ccf832f3",
+    "Signed Mini Horizon laboratory release selected for the next start: e5919a1a509e692aa2eb3453adecdefec09ad55d",
+    "Per invocation: Result=success; ExecMainStatus=0; ActiveState=active; SubState=exited; MainPID=0",
+    "Per diagnostic: production-constructor refused; zero-permit false; anp-binding not-wired"
+  ],
+  "notes": [
+    "Binary source checkout was exact and clean before and after build; installed checksums match source-bound build provenance.",
+    "Upgrade/rollback is signed revision selection for a new diagnostic start, not in-place migration of a live persistent worker.",
+    "The full non-root install.py source-build entrypoint was not exercised in this batch; signed-distribution installation used its unchanged staging and bundle implementation.",
+    "No existing deployed service was changed. The disposable diagnostic unit was removed; fixture selection intentionally ends on the older signed revision."
+  ]
+}

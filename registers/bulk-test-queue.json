@@ -202,7 +202,11 @@
         "select"
       ],
       "environment": "isolated non-root Linux x86_64, OpenSSL 3.5+, two verified release slots",
-      "source_revision": "parent a279de07a51b1201a284710e3fe9b363e5f6d39e plus signed release selection"
+      "source_revision": "c6ba34b396cf9b35e12e925bb9831555ccf832f3",
+      "evidence": "evidence/signed-diagnostic-lifecycle.json",
+      "laboratory_status": "passed",
+      "result": "Locked offline optimized four-binary build exit 0; ML-DSA-65 pack/verify/fresh install exit 0; old-new-old signed selection and diagnostic launches passed; disposable non-root systemd diagnostic start/stop/upgrade/rollback exit 0; persistent fixture hash unchanged; fixture unit removed.",
+      "remaining": "Actual persistent worker/MCP executable startup, health, graceful shutdown, restart and recovery remain unqualified; diagnostic oneshot lifecycle grants no production or cross-host acceptance."
     },
     {
       "id": "MH-DURABLE-GUARD-COMPOSITION-20261214",
