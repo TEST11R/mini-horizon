@@ -9,17 +9,19 @@
 //! its authenticated control exchange is not a reviewed production session.
 
 mod draft;
-pub mod pinned;
-pub mod managed;
-pub mod routing;
 pub mod exchange;
+pub mod managed;
+pub mod pinned;
+pub mod routing;
 
 // Direct use of the linked canonical adapter, not a second transport.
 pub use anp_core::{local::keys::KeyProvider, transport::TransportError};
-pub use anp_transport_quic::{LabReportClient, LabReportServer, ReportGrant, MAX_REPORT_BYTES,
-    ApplicationClient, ApplicationServer, ApplicationClientSession, ApplicationServerSession,
-    ApplicationGrant, ApplicationRoute, ApplicationStreamGrant, ApplicationStream,
-    ApplicationSend, ApplicationReceive, MAX_APPLICATION_BYTES, MAX_APPLICATION_CHUNK};
+pub use anp_transport_quic::{
+    ApplicationClient, ApplicationClientSession, ApplicationGrant, ApplicationReceive,
+    ApplicationRoute, ApplicationSend, ApplicationServer, ApplicationServerSession,
+    ApplicationStream, ApplicationStreamGrant, LabReportClient, LabReportServer, ReportGrant,
+    MAX_APPLICATION_BYTES, MAX_APPLICATION_CHUNK, MAX_REPORT_BYTES,
+};
 
 pub use draft::{
     accept_unreviewed_proof, denied_primary_suite_is_rejected, exchange_until_unreviewed_proof,

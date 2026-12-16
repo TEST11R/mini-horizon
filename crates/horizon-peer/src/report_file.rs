@@ -37,7 +37,9 @@ impl Output {
         use std::sync::atomic::{AtomicU64, Ordering};
         static NEXT: AtomicU64 = AtomicU64::new(1);
         let temporary = directory.join(format!(
-            ".mh-report-{}-{}.part", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)
+            ".mh-report-{}-{}.part",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
         ));
         let file = OpenOptions::new()
             .write(true)
@@ -83,7 +85,6 @@ impl Drop for Output {
     }
 }
 
-
 /// Consume an explicitly provisioned application report ID under the local
 /// identity directory. No peer input chooses the path. A durable marker is
 /// retained even when the subsequent exchange fails or is cancelled.
@@ -100,7 +101,8 @@ pub fn consume(directory: &Path, id: [u8; 16]) -> Result<(), TransportError> {
         .mode(0o600)
         .open(directory.join(name))
         .map_err(|_| TransportError::Policy)?;
-    marker.write_all(b"MH-APPLICATION-REPORT-1\n")
+    marker
+        .write_all(b"MH-APPLICATION-REPORT-1\n")
         .and_then(|_| marker.sync_all())
         .map_err(|_| TransportError::Io)?;
     File::open(directory)

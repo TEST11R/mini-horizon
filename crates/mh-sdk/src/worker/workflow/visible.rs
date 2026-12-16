@@ -176,11 +176,13 @@ fn visible_scheduler_kvm() {
         Box::new(amf_storage::MemoryKvStore::default()),
         BoundedName::parse("visible-guest-test").unwrap(),
     );
-    generations.claim(
-        &BoundedName::parse(s.tenant).unwrap(),
-        &BoundedName::parse(s.agent).unwrap(),
-        s.generation,
-    ).unwrap();
+    generations
+        .claim(
+            &BoundedName::parse(s.tenant).unwrap(),
+            &BoundedName::parse(s.agent).unwrap(),
+            s.generation,
+        )
+        .unwrap();
     let custody = WorkerCustody {
         runtime: &runtime,
         placement: &p,

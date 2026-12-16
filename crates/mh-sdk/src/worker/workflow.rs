@@ -105,7 +105,10 @@ pub struct WorkerDestination<'a, G> {
 
 impl<G: DestinationGuard> WorkerDestination<'_, G> {
     fn bound(&self, now: u64) -> Result<InvocationScope, DispatchError> {
-        let now = self.custody.current_generation(now).ok_or(DispatchError::GuardDenied)?;
+        let now = self
+            .custody
+            .current_generation(now)
+            .ok_or(DispatchError::GuardDenied)?;
         let runtime = self
             .custody
             .runtime

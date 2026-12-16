@@ -109,10 +109,13 @@ impl Runtime {
         report_id: [u8; 16],
         lifetime: std::time::Duration,
     ) -> Result<(), mh_anp::TransportError> {
-        let report = supervisor.collect(job)
+        let report = supervisor
+            .collect(job)
             .map_err(|_| mh_anp::TransportError::Io)?
             .ok_or(mh_anp::TransportError::Policy)?;
-        let bytes = report.encode().map_err(|_| mh_anp::TransportError::Policy)?;
+        let bytes = report
+            .encode()
+            .map_err(|_| mh_anp::TransportError::Policy)?;
         let grant = mh_anp::ReportGrant::new(destination, report_id, bytes, lifetime)?;
         server.serve_once(grant).await
     }
@@ -144,11 +147,19 @@ impl Runtime {
         report_id: [u8; 16],
         lifetime: std::time::Duration,
     ) -> Result<(), mh_anp::TransportError> {
-        let route = mh_anp::ApplicationRoute::new("minihorizon".into(), "guest-report".into(), destination, report_id)?;
-        let report = supervisor.collect(job)
+        let route = mh_anp::ApplicationRoute::new(
+            "minihorizon".into(),
+            "guest-report".into(),
+            destination,
+            report_id,
+        )?;
+        let report = supervisor
+            .collect(job)
             .map_err(|_| mh_anp::TransportError::Io)?
             .ok_or(mh_anp::TransportError::Policy)?;
-        let bytes = report.encode().map_err(|_| mh_anp::TransportError::Policy)?;
+        let bytes = report
+            .encode()
+            .map_err(|_| mh_anp::TransportError::Policy)?;
         let grant = mh_anp::ApplicationGrant::new(route, Vec::new(), bytes, lifetime)?;
         session.serve_next(grant).await?;
         Ok(())
@@ -162,11 +173,18 @@ impl Runtime {
         destination: String,
         report_id: [u8; 16],
     ) -> Result<mh_zero::conventional::GuestReport, mh_anp::TransportError> {
-        let route = mh_anp::ApplicationRoute::new("minihorizon".into(), "guest-report".into(), destination, report_id)?;
-        let bytes = session.exchange(&route, &[], |payload| {
-            mh_zero::conventional::GuestReport::validate_encoded(payload)
-                .map_err(|_| mh_anp::TransportError::Policy)
-        }).await?;
+        let route = mh_anp::ApplicationRoute::new(
+            "minihorizon".into(),
+            "guest-report".into(),
+            destination,
+            report_id,
+        )?;
+        let bytes = session
+            .exchange(&route, &[], |payload| {
+                mh_zero::conventional::GuestReport::validate_encoded(payload)
+                    .map_err(|_| mh_anp::TransportError::Policy)
+            })
+            .await?;
         mh_zero::conventional::GuestReport::decode(&bytes)
             .map_err(|_| mh_anp::TransportError::Policy)
     }

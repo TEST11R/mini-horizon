@@ -33,7 +33,10 @@ pub struct GuestSupervisor {
 impl GuestSupervisor {
     pub fn new(max_jobs: usize, max_memory_mib: u32) -> io::Result<Self> {
         if !(1..=8).contains(&max_jobs) || !(64..=2048).contains(&max_memory_mib) {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "guest pool limits"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "guest pool limits",
+            ));
         }
         Ok(Self {
             max_jobs,
@@ -48,7 +51,10 @@ impl GuestSupervisor {
     }
 
     pub fn reserved_memory_mib(&self) -> u32 {
-        self.jobs.values().map(|job| u32::from(job.memory_mib)).sum()
+        self.jobs
+            .values()
+            .map(|job| u32::from(job.memory_mib))
+            .sum()
     }
 
     /// Locally provisioned immutable guest only. No paths, commands, image
@@ -56,21 +62,35 @@ impl GuestSupervisor {
     pub fn start(&mut self, guest: Arc<Guest>) -> io::Result<GuestJobId> {
         let memory_mib = guest.memory_mib();
         if self.jobs.len() >= self.max_jobs
-            || u32::from(memory_mib) > self.max_memory_mib.saturating_sub(self.reserved_memory_mib())
+            || u32::from(memory_mib)
+                > self
+                    .max_memory_mib
+                    .saturating_sub(self.reserved_memory_mib())
         {
-            return Err(io::Error::new(io::ErrorKind::WouldBlock, "guest pool capacity"));
+            return Err(io::Error::new(
+                io::ErrorKind::WouldBlock,
+                "guest pool capacity",
+            ));
         }
         let id = GuestJobId(self.next_id);
-        let next = self.next_id.checked_add(1).ok_or_else(|| {
-            io::Error::other("guest job ID exhausted")
-        })?;
+        let next = self
+            .next_id
+            .checked_add(1)
+            .ok_or_else(|| io::Error::other("guest job ID exhausted"))?;
         let cancel = Arc::new(AtomicBool::new(false));
         let handle = cancel.clone();
         let worker = thread::Builder::new()
             .name(format!("visible-guest-{}", id.0))
             .spawn(move || guest.run_report(&handle))?;
         self.next_id = next;
-        self.jobs.insert(id, Job { memory_mib, cancel, worker });
+        self.jobs.insert(
+            id,
+            Job {
+                memory_mib,
+                cancel,
+                worker,
+            },
+        );
         Ok(id)
     }
 
@@ -96,7 +116,9 @@ impl GuestSupervisor {
     /// Join and reap one exact job. Never retries execution after a failure.
     pub fn wait(&mut self, id: GuestJobId) -> io::Result<GuestReport> {
         let job = self.jobs.remove(&id).ok_or_else(missing)?;
-        job.worker.join().map_err(|_| io::Error::other("guest worker panicked"))?
+        job.worker
+            .join()
+            .map_err(|_| io::Error::other("guest worker panicked"))?
     }
 
     /// Stop all owned guests before returning. Kernel/hypervisor failure is
@@ -118,5 +140,8 @@ impl Drop for GuestSupervisor {
 }
 
 fn missing() -> io::Error {
-    io::Error::new(io::ErrorKind::NotFound, "unknown or already collected guest job")
+    io::Error::new(
+        io::ErrorKind::NotFound,
+        "unknown or already collected guest job",
+    )
 }

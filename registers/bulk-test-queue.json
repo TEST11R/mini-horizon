@@ -945,6 +945,21 @@
       "evidence": "evidence/CP-012-test.txt",
       "note": "Local verify only. MH_SSDB_BIN unset. Not a qualification or production approval.",
       "result": "exit 0; 117 passed, 0 failed, counted by summing test-result lines"
+    },
+    {
+      "id": "MH-NATIVE-READINESS-VERIFY",
+      "status": "executed-local",
+      "work": "Record native readiness qualification and run required full repository verification at source 94aede14a6b00b9d42fd7569878f3ed474ca3e03; persistent MCP and production gates remain open. Resolve full-workspace Clippy ordering failure in mh-anp without changing behavior or weakening lint gates.",
+      "command": [
+        "sh",
+        "scripts/verify.sh"
+      ],
+      "source_revision": "94aede14a6b00b9d42fd7569878f3ed474ca3e03",
+      "candidate_tree": "d351f52159cc9f7f15619054d13f73373285a380",
+      "evidence": "evidence/native-readiness-verification.txt",
+      "result": "sh scripts/verify.sh exit 0: 169 passed, 0 failed, 9 ignored; separate exact native_application_cycle exit 0: 1 passed, 0 failed, 0 ignored, 25.93 seconds",
+      "environment": "Linux x86_64; Rust 1.89.0; CMake 3.31.6; locked offline directory registry; jobs=1; native test uses current debug test executable and fresh native SSDB fixture",
+      "note": "Formatting and unchanged item ordering only. Native test uses authorized laboratory principal adapters and paired ANP identities, not production Auth. No production, ordinary executable, cross-host File Manager/PTY/MCP, closure or installer acceptance granted."
     }
   ],
   "source_revision": "26b535917fa22733aa8db98d07b29d19a64f99f8",

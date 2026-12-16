@@ -9,16 +9,16 @@ use amf_contracts::{sha256_digest, Identifier};
 use amf_core::services::ServiceRegistry;
 use amf_core::workflow::WorkflowDefinition;
 use amf_core::workflow_dispatch::WorkflowClock;
+use amf_core::workflow_runtime::WorkflowWorkerAuthenticator;
 use amf_core::workflow_runtime::{
     authenticate_workflow_admin, authenticate_workflow_origin, DurableWorkflowRunStore,
-    WorkflowAdminAction, WorkflowAdminAuthenticator, WorkflowOriginAuthenticator,
-    WorkflowRunError, WorkflowRunReceipt, WorkflowRunRequest,
+    WorkflowAdminAction, WorkflowAdminAuthenticator, WorkflowOriginAuthenticator, WorkflowRunError,
+    WorkflowRunReceipt, WorkflowRunRequest,
 };
 use amf_core::workflow_worker::{
     WorkerDispatchServices, WorkflowDispatchBundle, WorkflowStepContextProvider,
     WorkflowWorkerConfig, WorkflowWorkerCycleReceipt, WorkflowWorkerError, WorkflowWorkerService,
 };
-use amf_core::workflow_runtime::WorkflowWorkerAuthenticator;
 
 /// Maximum trigger payload accepted by this local composition boundary.
 /// Payloads are hashed here, not retained or copied into the run record.
@@ -74,7 +74,15 @@ impl DurableWorkflowRuntime {
         credential: &[u8],
         clock: &dyn WorkflowClock,
     ) -> Result<(), WorkflowRunError> {
-        cancel_authenticated(&self.store, authority, tenant, run_id, admin_id, credential, clock)
+        cancel_authenticated(
+            &self.store,
+            authority,
+            tenant,
+            run_id,
+            admin_id,
+            credential,
+            clock,
+        )
     }
 
     /// Compose the actual AMF worker against this same durable run store.
@@ -261,16 +269,18 @@ mod tests {
             store: DurableWorkflowRunStore::from_store(Arc::new(MemoryKvStore::default())),
         };
         let mut registry = ServiceRegistry::default();
-        registry.register(ServiceSpec {
-            service_id: id("worker"),
-            kind: ServiceKind::Custom,
-            tenant_id: id("ship"),
-            app_router_id: id("router"),
-            operations: vec!["read".into()],
-            write_operations: Vec::new(),
-            max_payload_bytes: 4096,
-            max_result_bytes: 4096,
-        }).unwrap();
+        registry
+            .register(ServiceSpec {
+                service_id: id("worker"),
+                kind: ServiceKind::Custom,
+                tenant_id: id("ship"),
+                app_router_id: id("router"),
+                operations: vec!["read".into()],
+                write_operations: Vec::new(),
+                max_payload_bytes: 4096,
+                max_result_bytes: 4096,
+            })
+            .unwrap();
         let definition = WorkflowDefinition {
             tenant: id("ship"),
             app_router: id("router"),
@@ -312,25 +322,73 @@ mod tests {
                 },
             )
         };
-        assert_eq!(submit(false, "one", b"event"), Err(WorkflowRunError::OriginAuthenticationDenied));
-        assert!(runtime.store.get_run(&definition.tenant, &id("one")).unwrap().is_none());
+        assert_eq!(
+            submit(false, "one", b"event"),
+            Err(WorkflowRunError::OriginAuthenticationDenied)
+        );
+        assert!(runtime
+            .store
+            .get_run(&definition.tenant, &id("one"))
+            .unwrap()
+            .is_none());
         let first = submit(true, "one", b"event").unwrap();
         assert!(!first.duplicate);
-        assert_eq!(submit(false, "two", b"event"), Err(WorkflowRunError::OriginAuthenticationDenied));
+        assert_eq!(
+            submit(false, "two", b"event"),
+            Err(WorkflowRunError::OriginAuthenticationDenied)
+        );
         let retry = submit(true, "two", b"event").unwrap();
         assert!(retry.duplicate);
         assert_eq!(retry.run_id, first.run_id);
-        assert_eq!(submit(true, "three", b"changed"), Err(WorkflowRunError::IdempotencyConflict));
-        let run = runtime.store.get_run(&definition.tenant, &first.run_id).unwrap().unwrap();
+        assert_eq!(
+            submit(true, "three", b"changed"),
+            Err(WorkflowRunError::IdempotencyConflict)
+        );
+        let run = runtime
+            .store
+            .get_run(&definition.tenant, &first.run_id)
+            .unwrap()
+            .unwrap();
         assert_eq!(run.origin_caller, Some(caller.clone()));
         assert_eq!(run.status, WorkflowRunStatus::Pending);
-        assert_eq!(runtime.cancel(&Authority(false), &definition.tenant, &first.run_id, &caller, b"test-admin-credential", &Clock), Err(WorkflowRunError::AdminAuthenticationDenied));
-        runtime.cancel(&Authority(true), &definition.tenant, &first.run_id, &caller, b"test-admin-credential", &Clock).unwrap();
-        assert_eq!(runtime.store.get_run(&definition.tenant, &first.run_id).unwrap().unwrap().status, WorkflowRunStatus::Cancelled);
+        assert_eq!(
+            runtime.cancel(
+                &Authority(false),
+                &definition.tenant,
+                &first.run_id,
+                &caller,
+                b"test-admin-credential",
+                &Clock
+            ),
+            Err(WorkflowRunError::AdminAuthenticationDenied)
+        );
+        runtime
+            .cancel(
+                &Authority(true),
+                &definition.tenant,
+                &first.run_id,
+                &caller,
+                b"test-admin-credential",
+                &Clock,
+            )
+            .unwrap();
+        assert_eq!(
+            runtime
+                .store
+                .get_run(&definition.tenant, &first.run_id)
+                .unwrap()
+                .unwrap()
+                .status,
+            WorkflowRunStatus::Cancelled
+        );
     }
 
     #[test]
     fn missing_native_connection_is_refused() {
-        assert!(DurableWorkflowRuntime::open_ssdb("/nonexistent/mini-horizon-workflow/connection", "workflow").is_err());
+        assert!(DurableWorkflowRuntime::open_ssdb(
+            "/nonexistent/mini-horizon-workflow/connection",
+            "workflow"
+        )
+        .is_err());
     }
 }

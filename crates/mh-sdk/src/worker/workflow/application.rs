@@ -3,7 +3,6 @@
 use super::*;
 
 mod service;
-pub use service::{serve_workflow_until_stopped, workflow_link_queue, GrantedWorkflowStep, WorkflowLink, serve_mcp_until_stopped, mcp_link_queue, GrantedMcpCall, McpLink, ApplicationLink, MAX_PENDING_WORKFLOW_STEPS};
 use amf_core::{
     dispatch::{BackendAuthorizer, PrincipalAuthenticator, WriteApprover},
     workflow_dispatch::{
@@ -15,11 +14,17 @@ use amf_core::{
         StepOutcome,
     },
 };
-pub use mh_anp::routing::OpenRoute;
 pub use mh_anp::pinned::{configured_application_client, configured_application_server};
+pub use mh_anp::routing::OpenRoute;
 pub use mh_anp::{
-    ApplicationClient, ApplicationClientSession, ApplicationRoute, ApplicationServer, ApplicationServerSession,
-    ApplicationStreamGrant, KeyProvider, MAX_APPLICATION_BYTES, MAX_APPLICATION_CHUNK,
+    ApplicationClient, ApplicationClientSession, ApplicationRoute, ApplicationServer,
+    ApplicationServerSession, ApplicationStreamGrant, KeyProvider, MAX_APPLICATION_BYTES,
+    MAX_APPLICATION_CHUNK,
+};
+pub use service::{
+    mcp_link_queue, serve_mcp_until_stopped, serve_workflow_until_stopped, workflow_link_queue,
+    ApplicationLink, GrantedMcpCall, GrantedWorkflowStep, McpLink, WorkflowLink,
+    MAX_PENDING_WORKFLOW_STEPS,
 };
 use std::{path::Path, time::Duration};
 
@@ -41,7 +46,6 @@ fn transport_failure(error: mh_anp::TransportError) -> ApplicationError {
     let _ = error;
     Transport
 }
-
 
 pub struct LaboratoryWorkflow {
     store: DurableWorkflowRunStore,
@@ -69,9 +73,16 @@ impl LaboratoryWorkflow {
         registry: &amf_core::services::ServiceRegistry,
         clock: &dyn amf_core::workflow_dispatch::WorkflowClock,
         submission: mh_amf::workflow::durable::Submission<'_>,
-    ) -> Result<amf_core::workflow_runtime::WorkflowRunReceipt, amf_core::workflow_runtime::WorkflowRunError> {
+    ) -> Result<
+        amf_core::workflow_runtime::WorkflowRunReceipt,
+        amf_core::workflow_runtime::WorkflowRunError,
+    > {
         mh_amf::workflow::durable::submit_authenticated(
-            &self.store, authority, registry, clock, submission,
+            &self.store,
+            authority,
+            registry,
+            clock,
+            submission,
         )
     }
 
@@ -86,7 +97,13 @@ impl LaboratoryWorkflow {
         clock: &dyn amf_core::workflow_dispatch::WorkflowClock,
     ) -> Result<(), amf_core::workflow_runtime::WorkflowRunError> {
         mh_amf::workflow::durable::cancel_authenticated(
-            &self.store, authority, tenant, run, admin, credential, clock,
+            &self.store,
+            authority,
+            tenant,
+            run,
+            admin,
+            credential,
+            clock,
         )
     }
 
@@ -194,7 +211,10 @@ async fn receive_exact<'a>(
         Duration::from_secs(lifetime),
     )
     .map_err(|_| Denied)?;
-    let mut stream = session.accept_stream(grant).await.map_err(transport_failure)?;
+    let mut stream = session
+        .accept_stream(grant)
+        .await
+        .map_err(transport_failure)?;
     let (_, rx) = stream.split();
     let mut buf = [0; MAX_APPLICATION_CHUNK];
     let mut expected = payload;
@@ -382,9 +402,18 @@ impl<G: DestinationGuard> WorkerDestination<'_, G> {
         T: WorkflowWorkerAuthenticator,
     {
         self.serve_laboratory_step_ready(
-            session, lab, services, authority, worker_secret, caller_secret,
-            run, step, lease_seconds, None,
-        ).await
+            session,
+            lab,
+            services,
+            authority,
+            worker_secret,
+            caller_secret,
+            run,
+            step,
+            lease_seconds,
+            None,
+        )
+        .await
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -540,7 +569,9 @@ impl<G: DestinationGuard> WorkerDestination<'_, G> {
         }
         // A completed local operation is not permission to disclose its
         // result. Reauthenticate both principals after the exact request.
-        let claims = services.authenticator.authenticate(caller_secret, &scope)
+        let claims = services
+            .authenticator
+            .authenticate(caller_secret, &scope)
             .map_err(|_| Denied)?;
         if claims.tenant_id != scope.tenant
             || claims.caller_id != scope.caller
@@ -548,12 +579,13 @@ impl<G: DestinationGuard> WorkerDestination<'_, G> {
         {
             return Err(Denied);
         }
-        services.backend_authorizer.authorize(
-            &claims, &scope, self.invocation.payload,
-        ).map_err(|_| Denied)?;
-        let disclosure = authenticate_workflow_worker(
-            &auth, &scope.tenant, &id, worker_secret, now(),
-        ).map_err(|_| Denied)?;
+        services
+            .backend_authorizer
+            .authorize(&claims, &scope, self.invocation.payload)
+            .map_err(|_| Denied)?;
+        let disclosure =
+            authenticate_workflow_worker(&auth, &scope.tenant, &id, worker_secret, now())
+                .map_err(|_| Denied)?;
         let output = {
             let checked = c.current_generation(now()).ok_or(Denied)?;
             let mut runtime = c.runtime.lock().map_err(|_| Custody)?;

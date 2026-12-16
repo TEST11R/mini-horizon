@@ -1,4 +1,5 @@
 use super::*;
+use crate::worker::WorkerConnection;
 use amf_core::{
     dispatch::{LocalAdapter, PrincipalClaims},
     services::{ServiceKind, ServiceRegistry, ServiceSpec},
@@ -12,7 +13,6 @@ use anp_core::local::{
     discovery::{Candidate, ConfiguredPeers, PeerDefinition, TransportKind},
     EndpointId, SCHEMA_VERSION,
 };
-use crate::worker::WorkerConnection;
 use mh_agent::{Agent, AgentId};
 use mh_anp::{
     pinned::{DraftIdentity, TlsCredentials},
@@ -70,10 +70,18 @@ async fn native_persistent_worker_revocation_denies_completed_result() {
 
 async fn application_cycle(persistent: bool, revocation: Option<bool>) {
     let diagnostic_start = std::time::Instant::now();
-    let stage = |name: &str| eprintln!("native cycle stage={name} elapsed={:?}", diagnostic_start.elapsed());
+    let stage = |name: &str| {
+        eprintln!(
+            "native cycle stage={name} elapsed={:?}",
+            diagnostic_start.elapsed()
+        )
+    };
     stage("identity-open");
     let revoked = std::sync::atomic::AtomicBool::new(false);
-    let auth = CycleAuth { revoked: &revoked, worker_revocation: revocation == Some(true) };
+    let auth = CycleAuth {
+        revoked: &revoked,
+        worker_revocation: revocation == Some(true),
+    };
     let dir = std::path::PathBuf::from(std::env::var_os("MH_ANP_FIXTURE").unwrap());
     let identity = |role: &str| {
         Arc::new(
@@ -144,17 +152,18 @@ async fn application_cycle(persistent: bool, revocation: Option<bool>) {
     // the worker; never extend an existing grant to cover setup latency.
     let next_run = id(&format!("run-{now}-next"));
     if persistent {
-    lab.create_run(
-        &definition("read", false),
-        &registry,
-        &WorkflowRunRequest {
-            run_id: next_run.clone(),
-            trigger_sequence: now + 1,
-            trigger_digest: sha256_digest(next_run.as_str().as_bytes()),
-            origin: Some(authenticated_origin(now)),
-            created_at_unix: now,
-        },
-    ).unwrap();
+        lab.create_run(
+            &definition("read", false),
+            &registry,
+            &WorkflowRunRequest {
+                run_id: next_run.clone(),
+                trigger_sequence: now + 1,
+                trigger_digest: sha256_digest(next_run.as_str().as_bytes()),
+                origin: Some(authenticated_origin(now)),
+                created_at_unix: now,
+            },
+        )
+        .unwrap();
     }
     stage("run-created");
     let now = clock.now_unix();
@@ -182,14 +191,14 @@ async fn application_cycle(persistent: bool, revocation: Option<bool>) {
         authorized_until: now + 120,
         availability_window: 100,
     };
-    let generation_connection = std::path::PathBuf::from(
-        std::env::var_os("MH_WORKER_GENERATIONS_CONNECTION").unwrap(),
-    );
+    let generation_connection =
+        std::path::PathBuf::from(std::env::var_os("MH_WORKER_GENERATIONS_CONNECTION").unwrap());
     let generations = mh_ssdb::worker_generations::WorkerGenerations::open(
         &generation_connection,
         "worker-generations",
         BoundedName::parse("native-cycle").unwrap(),
-    ).unwrap();
+    )
+    .unwrap();
     stage("generation-store-open");
     let runtime = Mutex::new(r);
     if persistent {
@@ -206,52 +215,110 @@ async fn application_cycle(persistent: bool, revocation: Option<bool>) {
         let (links, mut admitted) = workflow_link_queue();
         let (stop, stopped) = tokio::sync::watch::channel(false);
         let service = serve_workflow_until_stopped(
-            &server, &runtime, &generations, s, &lab, &services,
-            &auth, WORKER_CREDENTIAL, links, stopped,
+            &server,
+            &runtime,
+            &generations,
+            s,
+            &lab,
+            &services,
+            &auth,
+            WORKER_CREDENTIAL,
+            links,
+            stopped,
         );
         let owner = async {
             let mut outgoing = client.connect().await.unwrap();
             let link = admitted.recv().await.unwrap();
             assert!(link.session.generation > 0);
             for run in [&run, &next_run] {
-                let session = WorkerSession { now: clock.now_unix(), ..link.session };
+                let session = WorkerSession {
+                    now: clock.now_unix(),
+                    ..link.session
+                };
                 let placement = {
                     let mut r = runtime.lock().unwrap();
-                    let p = r.place_worker_job(session, "read", 0, BTreeSet::new(), 1).unwrap();
-                    r.claim_worker_job(&p, session, session.authorized_until.checked_sub(session.now).unwrap().min(90)).unwrap();
+                    let p = r
+                        .place_worker_job(session, "read", 0, BTreeSet::new(), 1)
+                        .unwrap();
+                    r.claim_worker_job(
+                        &p,
+                        session,
+                        session
+                            .authorized_until
+                            .checked_sub(session.now)
+                            .unwrap()
+                            .min(90),
+                    )
+                    .unwrap();
                     p
                 };
                 let job = placement.job();
                 let mut nonce = [0; 16];
                 getrandom::fill(&mut nonce).unwrap();
-                let route = || OpenRoute {
-                    service: "inventory", operation: "read",
-                    destination: "workera", capability: &nonce,
-                }.frame(1).unwrap();
+                let route = || {
+                    OpenRoute {
+                        service: "inventory",
+                        operation: "read",
+                        destination: "workera",
+                        capability: &nonce,
+                    }
+                    .frame(1)
+                    .unwrap()
+                };
                 let open = route();
-                let scope = runtime.lock().unwrap().worker_invocation_scope(
-                    &placement, session, &open,
-                    WorkerInvocation {
-                        caller: "callerA", service: "inventory", nonce,
-                        policy_revision: 1, payload: b"item",
-                    },
-                ).unwrap();
+                let scope = runtime
+                    .lock()
+                    .unwrap()
+                    .worker_invocation_scope(
+                        &placement,
+                        session,
+                        &open,
+                        WorkerInvocation {
+                            caller: "callerA",
+                            service: "inventory",
+                            nonce,
+                            policy_revision: 1,
+                            payload: b"item",
+                        },
+                    )
+                    .unwrap();
                 lab.grants.insert(&mh_amf::grant_for(scope)).unwrap();
                 let (outcome, result) = tokio::sync::oneshot::channel();
                 let (ready, prepared) = tokio::sync::oneshot::channel();
-                assert!(link.jobs.send(GrantedWorkflowStep {
-                    placement, open, caller: "callerA".into(), service: "inventory".into(),
-                    nonce, policy_revision: 1, payload: b"item".to_vec(),
-                    run: run.clone(), step: id("step-one"), lease_seconds: 45,
-                    caller_credential: CALLER_CREDENTIAL.to_vec(), ready: Some(ready), outcome,
-                }).await.is_ok());
+                assert!(link
+                    .jobs
+                    .send(GrantedWorkflowStep {
+                        placement,
+                        open,
+                        caller: "callerA".into(),
+                        service: "inventory".into(),
+                        nonce,
+                        policy_revision: 1,
+                        payload: b"item".to_vec(),
+                        run: run.clone(),
+                        step: id("step-one"),
+                        lease_seconds: 45,
+                        caller_credential: CALLER_CREDENTIAL.to_vec(),
+                        ready: Some(ready),
+                        outcome,
+                    })
+                    .await
+                    .is_ok());
                 // Readiness does not grant authority or prove closure.
                 prepared.await.unwrap().unwrap();
-                assert_eq!(lab.store.get_run(&id("tenantA"), run).unwrap().unwrap().status,
-                    amf_core::workflow_runtime::WorkflowRunStatus::Succeeded);
+                assert_eq!(
+                    lab.store
+                        .get_run(&id("tenantA"), run)
+                        .unwrap()
+                        .unwrap()
+                        .status,
+                    amf_core::workflow_runtime::WorkflowRunStatus::Succeeded
+                );
                 // Readiness must not assert that final delivery/closure completed.
-                assert_ne!(runtime.lock().unwrap().scheduler.state(job),
-                    Some(mh_workload::JobState::Succeeded));
+                assert_ne!(
+                    runtime.lock().unwrap().scheduler.state(job),
+                    Some(mh_workload::JobState::Succeeded)
+                );
                 if revocation.is_some() {
                     revoked.store(true, std::sync::atomic::Ordering::SeqCst);
                 }
@@ -259,29 +326,67 @@ async fn application_cycle(persistent: bool, revocation: Option<bool>) {
                 let finished = result.await.unwrap();
                 if revocation.is_some() {
                     assert!(received.is_err(), "revoked principal received a result");
-                    assert!(matches!(finished, Err(ApplicationError::Denied)), "revocation did not produce an authorization denial");
-                    assert_ne!(runtime.lock().unwrap().scheduler.state(job),
-                        Some(mh_workload::JobState::Succeeded));
-                    assert_eq!(lab.store.get_run(&id("tenantA"), run).unwrap().unwrap().status,
-                        amf_core::workflow_runtime::WorkflowRunStatus::Succeeded);
+                    assert!(
+                        matches!(finished, Err(ApplicationError::Denied)),
+                        "revocation did not produce an authorization denial"
+                    );
+                    assert_ne!(
+                        runtime.lock().unwrap().scheduler.state(job),
+                        Some(mh_workload::JobState::Succeeded)
+                    );
+                    assert_eq!(
+                        lab.store
+                            .get_run(&id("tenantA"), run)
+                            .unwrap()
+                            .unwrap()
+                            .status,
+                        amf_core::workflow_runtime::WorkflowRunStatus::Succeeded
+                    );
                     break;
                 }
                 assert_eq!(received.unwrap(), b"inventory");
                 finished.unwrap();
-                assert_eq!(runtime.lock().unwrap().scheduler.state(job),
-                    Some(mh_workload::JobState::Succeeded));
-                assert_eq!(lab.store.get_run(&id("tenantA"), run).unwrap().unwrap().status,
-                    amf_core::workflow_runtime::WorkflowRunStatus::Succeeded);
+                assert_eq!(
+                    runtime.lock().unwrap().scheduler.state(job),
+                    Some(mh_workload::JobState::Succeeded)
+                );
+                assert_eq!(
+                    lab.store
+                        .get_run(&id("tenantA"), run)
+                        .unwrap()
+                        .unwrap()
+                        .status,
+                    amf_core::workflow_runtime::WorkflowRunStatus::Succeeded
+                );
             }
-            if revocation.is_none() { stop.send(true).unwrap(); } else { let _ = stop.send(true); }
+            if revocation.is_none() {
+                stop.send(true).unwrap();
+            } else {
+                let _ = stop.send(true);
+            }
             outgoing.close();
             link.session
         };
         let (served, retired) = tokio::join!(service, owner);
-        if revocation.is_some() { assert!(served.is_err()); } else { assert_eq!(served.unwrap(), 2); }
-        assert!(runtime.lock().unwrap().place_worker_job(
-            WorkerSession { now: clock.now_unix(), ..retired }, "read", 0, BTreeSet::new(), 1,
-        ).is_err());
+        if revocation.is_some() {
+            assert!(served.is_err());
+        } else {
+            assert_eq!(served.unwrap(), 2);
+        }
+        assert!(runtime
+            .lock()
+            .unwrap()
+            .place_worker_job(
+                WorkerSession {
+                    now: clock.now_unix(),
+                    ..retired
+                },
+                "read",
+                0,
+                BTreeSet::new(),
+                1,
+            )
+            .is_err());
         return;
     }
     stage("connect-start");
@@ -289,16 +394,23 @@ async fn application_cycle(persistent: bool, revocation: Option<bool>) {
     stage("connect-complete");
     let mut incoming = incoming.unwrap();
     let mut outgoing = outgoing.unwrap();
-    let mut connection = WorkerConnection::admit_next(
-        &runtime, &generations, &clock, s, &auth, WORKER_CREDENTIAL,
-    ).unwrap();
+    let mut connection =
+        WorkerConnection::admit_next(&runtime, &generations, &clock, s, &auth, WORKER_CREDENTIAL)
+            .unwrap();
     stage("generation-admitted");
     connection.heartbeat(&auth, WORKER_CREDENTIAL).unwrap();
     let s = connection.current_session().unwrap();
     let p = {
         let mut r = runtime.lock().unwrap();
-        let placement = r.place_worker_job(s, "read", 0, BTreeSet::new(), 1).unwrap();
-        r.claim_worker_job(&placement, s, s.authorized_until.checked_sub(s.now).unwrap().min(90)).unwrap();
+        let placement = r
+            .place_worker_job(s, "read", 0, BTreeSet::new(), 1)
+            .unwrap();
+        r.claim_worker_job(
+            &placement,
+            s,
+            s.authorized_until.checked_sub(s.now).unwrap().min(90),
+        )
+        .unwrap();
         placement
     };
     let mut nonce = [0; 16];
@@ -318,7 +430,9 @@ async fn application_cycle(persistent: bool, revocation: Option<bool>) {
         policy_revision: 1,
         payload: b"item",
     };
-    let scope = runtime.lock().unwrap()
+    let scope = runtime
+        .lock()
+        .unwrap()
         .worker_invocation_scope(&p, s, &open, invocation())
         .unwrap();
     lab.grants.insert(&mh_amf::grant_for(scope)).unwrap();
@@ -615,7 +729,6 @@ fn admin(now_unix: u64) -> AuthenticatedWorkflowAdmin {
     .unwrap()
 }
 
-
 // These are lab principal adapters, not production Auth qualification.
 // The flag changes only after the test independently observes durable completion.
 struct CycleAuth<'a> {
@@ -623,22 +736,26 @@ struct CycleAuth<'a> {
     worker_revocation: bool,
 }
 impl PrincipalAuthenticator for CycleAuth<'_> {
-    fn authenticate(&self, credential: &[u8], scope: &InvocationScope)
-        -> Result<PrincipalClaims, DispatchError> {
-        if !self.worker_revocation
-            && self.revoked.load(std::sync::atomic::Ordering::SeqCst)
-        {
+    fn authenticate(
+        &self,
+        credential: &[u8],
+        scope: &InvocationScope,
+    ) -> Result<PrincipalClaims, DispatchError> {
+        if !self.worker_revocation && self.revoked.load(std::sync::atomic::Ordering::SeqCst) {
             return Err(DispatchError::AuthenticationDenied);
         }
         CallerAuth.authenticate(credential, scope)
     }
 }
 impl WorkflowWorkerAuthenticator for CycleAuth<'_> {
-    fn authorize_worker(&self, tenant: &Identifier, worker: &Identifier,
-        digest: &str, now: u64) -> Option<u64> {
-        if self.worker_revocation
-            && self.revoked.load(std::sync::atomic::Ordering::SeqCst)
-        {
+    fn authorize_worker(
+        &self,
+        tenant: &Identifier,
+        worker: &Identifier,
+        digest: &str,
+        now: u64,
+    ) -> Option<u64> {
+        if self.worker_revocation && self.revoked.load(std::sync::atomic::Ordering::SeqCst) {
             return None;
         }
         WorkerAuth.authorize_worker(tenant, worker, digest, now)

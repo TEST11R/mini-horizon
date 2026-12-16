@@ -1,9 +1,9 @@
 #![forbid(unsafe_code)]
 
 #[cfg(target_os = "linux")]
-mod report_file;
-#[cfg(target_os = "linux")]
 mod report_batch;
+#[cfg(target_os = "linux")]
+mod report_file;
 
 use std::io::{self, Write};
 use std::process::ExitCode;
@@ -38,16 +38,22 @@ async fn main() -> ExitCode {
             }
         }
         #[cfg(target_os = "linux")]
-        Some(command @ ("report-serve" | "report-fetch" | "report-serve-configured"
-            | "report-fetch-configured" | "guest-run-serve" | "application-report-serve" | "application-report-fetch" | "application-guest-run-serve")) => {
-            match report_command(command, args.collect()).await {
-                Ok(()) => ExitCode::SUCCESS,
-                Err(error) => {
-                    eprintln!("report exchange refused: {error}");
-                    ExitCode::from(2)
-                }
+        Some(
+            command @ ("report-serve"
+            | "report-fetch"
+            | "report-serve-configured"
+            | "report-fetch-configured"
+            | "guest-run-serve"
+            | "application-report-serve"
+            | "application-report-fetch"
+            | "application-guest-run-serve"),
+        ) => match report_command(command, args.collect()).await {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("report exchange refused: {error}");
+                ExitCode::from(2)
             }
-        }
+        },
         #[cfg(feature = "laboratory-fixture")]
         Some("laboratory-serve") => {
             let bind = args.next().unwrap_or_else(|| "127.0.0.1:0".to_owned());
@@ -125,39 +131,59 @@ async fn main() -> ExitCode {
     }
 }
 
-
 /// A direct entry point in the existing peer executable. All configuration
 /// is locally supplied; the network cannot choose a file or launch a guest.
 /// One process handles one explicitly authorized read-only report transfer.
 #[cfg(target_os = "linux")]
-async fn report_command(
-    command: &str,
-    args: Vec<String>,
-) -> Result<(), mh_anp::TransportError> {
+async fn report_command(command: &str, args: Vec<String>) -> Result<(), mh_anp::TransportError> {
     use anp_core::local::{
-        EndpointId, SCHEMA_VERSION,
         discovery::{Candidate, ConfiguredPeers, PeerDefinition, TransportKind},
+        EndpointId, SCHEMA_VERSION,
     };
     use anp_keys_aws_lc::files;
     use mh_anp::{
         pinned::{DraftIdentity, TlsCredentials},
-        LabReportClient, LabReportServer, ReportGrant, TransportError,
-        ApplicationClient, ApplicationServer, ApplicationGrant, ApplicationRoute,
+        ApplicationClient, ApplicationGrant, ApplicationRoute, ApplicationServer, LabReportClient,
+        LabReportServer, ReportGrant, TransportError,
     };
     use mh_zero::conventional::GuestReport;
     use std::{io::IsTerminal, net::SocketAddr, path::Path, time::Duration};
 
-    let application = matches!(command, "application-report-serve" | "application-report-fetch" | "application-guest-run-serve");
-    let configured = application || matches!(command, "report-serve-configured" | "report-fetch-configured" | "guest-run-serve");
+    let application = matches!(
+        command,
+        "application-report-serve" | "application-report-fetch" | "application-guest-run-serve"
+    );
+    let configured = application
+        || matches!(
+            command,
+            "report-serve-configured" | "report-fetch-configured" | "guest-run-serve"
+        );
     let run_guest = matches!(command, "guest-run-serve" | "application-guest-run-serve");
-    let serving = matches!(command, "report-serve" | "report-serve-configured" | "guest-run-serve" | "application-report-serve" | "application-guest-run-serve");
-    let expected = if run_guest { 11 } else if configured { 7 } else { 6 };
+    let serving = matches!(
+        command,
+        "report-serve"
+            | "report-serve-configured"
+            | "guest-run-serve"
+            | "application-report-serve"
+            | "application-guest-run-serve"
+    );
+    let expected = if run_guest {
+        11
+    } else if configured {
+        7
+    } else {
+        6
+    };
     let save = !serving && args.len() == expected + 2 && args[expected] == "--output";
-    let retain_guest = application && run_guest && args.len() == expected + 2
+    let retain_guest = application
+        && run_guest
+        && args.len() == expected + 2
         && args[expected] == "--report-output";
     if (application && run_guest && !retain_guest)
         || (!save && !retain_guest && args.len() != expected)
-        || files::uid() == 0 || io::stdin().is_terminal() {
+        || files::uid() == 0
+        || io::stdin().is_terminal()
+    {
         return Err(TransportError::Configuration);
     }
     if !serving && !save && io::stdout().is_terminal() {
@@ -166,41 +192,73 @@ async fn report_command(
     let local_or_peer: SocketAddr = args[0].parse().map_err(|_| TransportError::Configuration)?;
     let offset = usize::from(configured);
     let peer = if configured {
-        Some(args[1].parse::<SocketAddr>().map_err(|_| TransportError::Configuration)?)
+        Some(
+            args[1]
+                .parse::<SocketAddr>()
+                .map_err(|_| TransportError::Configuration)?,
+        )
     } else {
         None
     };
     let directory = files::open_private_dir(Path::new(&args[1 + offset]))
         .map_err(|_| TransportError::Policy)?;
-    let pin: EndpointId = args[2 + offset].parse().map_err(|_| TransportError::Configuration)?;
+    let pin: EndpointId = args[2 + offset]
+        .parse()
+        .map_err(|_| TransportError::Configuration)?;
     let destination = &args[3 + offset];
     let id = report_id(&args[4 + offset])?;
     let tls = TlsCredentials::from_private_directory(&directory.join("tls"))?;
     let identity = Arc::new(DraftIdentity::open_local(&directory, io::stdin().lock())?);
     // Construct the existing canonical peer table from explicit local
     // operator arguments. No network record can supply either address.
-    let peers = peer.map(|peer| {
-        let entry = |endpoint, address| PeerDefinition {
-            endpoint,
-            candidates: vec![Candidate { priority: 1, transport: TransportKind::Quic, address }],
-        };
-        ConfiguredPeers::from_local_config(SCHEMA_VERSION, vec![
-            entry(EndpointId::from_pinned_bytes(identity.pin()), local_or_peer),
-            entry(pin, peer),
-        ]).map_err(|_| TransportError::Configuration)
-    }).transpose()?;
+    let peers = peer
+        .map(|peer| {
+            let entry = |endpoint, address| PeerDefinition {
+                endpoint,
+                candidates: vec![Candidate {
+                    priority: 1,
+                    transport: TransportKind::Quic,
+                    address,
+                }],
+            };
+            ConfiguredPeers::from_local_config(
+                SCHEMA_VERSION,
+                vec![
+                    entry(EndpointId::from_pinned_bytes(identity.pin()), local_or_peer),
+                    entry(pin, peer),
+                ],
+            )
+            .map_err(|_| TransportError::Configuration)
+        })
+        .transpose()?;
     if application {
         let peers = peers.as_ref().ok_or(TransportError::Configuration)?;
         let peer = peer.ok_or(TransportError::Configuration)?;
-        let route = ApplicationRoute::new("minihorizon".into(), "guest-report".into(), destination.clone(), id)?;
+        let route = ApplicationRoute::new(
+            "minihorizon".into(),
+            "guest-report".into(),
+            destination.clone(),
+            id,
+        )?;
         if serving {
             // Reserve the output and bind the exact permitted socket before
             // running the locally authorized guest. No network message may
             // trigger a launch. Consume its ID before any local execution.
             let output = if retain_guest {
-                Some(report_file::Output::prepare(Path::new(&args[expected + 1]))?)
-            } else { None };
-            let server = ApplicationServer::bind_configured(peers, local_or_peer, peer, tls, identity, *pin.as_bytes())?;
+                Some(report_file::Output::prepare(Path::new(
+                    &args[expected + 1],
+                ))?)
+            } else {
+                None
+            };
+            let server = ApplicationServer::bind_configured(
+                peers,
+                local_or_peer,
+                peer,
+                tls,
+                identity,
+                *pin.as_bytes(),
+            )?;
             let bytes = if run_guest {
                 let output = output.ok_or(TransportError::Configuration)?;
                 report_file::consume(&directory, id)?;
@@ -212,40 +270,70 @@ async fn report_command(
                 read_report(Path::new(&args[5 + offset]))?
             };
             let grant = ApplicationGrant::new(route, Vec::new(), bytes, Duration::from_secs(120))?;
-            eprintln!("application report endpoint listening {}", server.local_addr()?);
+            eprintln!(
+                "application report endpoint listening {}",
+                server.local_addr()?
+            );
             return tokio::time::timeout(Duration::from_secs(120), async {
                 let mut session = server.accept().await?;
-                if !run_guest { report_file::consume(&directory, id)?; }
+                if !run_guest {
+                    report_file::consume(&directory, id)?;
+                }
                 session.serve_next(grant).await?;
                 session.wait_for_peer_close().await
-            }).await.map_err(|_| TransportError::Timeout)?;
+            })
+            .await
+            .map_err(|_| TransportError::Timeout)?;
         }
         let destination_file = if save {
-            Some(report_file::Output::prepare(Path::new(&args[expected + 1]))?)
-        } else { None };
-        let client = ApplicationClient::configured(peers, local_or_peer, peer,
-            args[5 + offset].clone(), tls, identity, *pin.as_bytes())?;
+            Some(report_file::Output::prepare(Path::new(
+                &args[expected + 1],
+            ))?)
+        } else {
+            None
+        };
+        let client = ApplicationClient::configured(
+            peers,
+            local_or_peer,
+            peer,
+            args[5 + offset].clone(),
+            tls,
+            identity,
+            *pin.as_bytes(),
+        )?;
         let mut session = client.connect().await?;
         report_file::consume(&directory, id)?;
-        let bytes = session.exchange(&route, &[], |payload| {
-            GuestReport::validate_encoded(payload).map_err(|_| TransportError::Policy)?;
-            if let Some(file) = destination_file {
-                // A file-mode receipt is emitted only after local durable
-                // publication. Lost receipt leaves the output and spent ID.
-                file.publish(payload)?;
-            }
-            Ok(())
-        }).await?;
+        let bytes = session
+            .exchange(&route, &[], |payload| {
+                GuestReport::validate_encoded(payload).map_err(|_| TransportError::Policy)?;
+                if let Some(file) = destination_file {
+                    // A file-mode receipt is emitted only after local durable
+                    // publication. Lost receipt leaves the output and spent ID.
+                    file.publish(payload)?;
+                }
+                Ok(())
+            })
+            .await?;
         session.close();
         client.drain().await;
-        if save { return Ok(()); }
+        if save {
+            return Ok(());
+        }
         let mut output = io::stdout().lock();
-        return output.write_all(&bytes).and_then(|_| output.flush()).map_err(|_| TransportError::Io);
+        return output
+            .write_all(&bytes)
+            .and_then(|_| output.flush())
+            .map_err(|_| TransportError::Io);
     }
     if serving {
         let server = match (&peers, peer) {
             (Some(peers), Some(peer)) => LabReportServer::bind_configured(
-                peers, local_or_peer, peer, tls, identity, *pin.as_bytes(),
+                peers,
+                local_or_peer,
+                peer,
+                tls,
+                identity,
+                *pin.as_bytes(),
             )?,
             (None, None) => LabReportServer::bind(local_or_peer, tls, identity, *pin.as_bytes())?,
             _ => return Err(TransportError::Configuration),
@@ -260,40 +348,68 @@ async fn report_command(
         server.serve_once(grant).await
     } else {
         let destination_file = if save {
-            Some(report_file::Output::prepare(Path::new(&args[expected + 1]))?)
+            Some(report_file::Output::prepare(Path::new(
+                &args[expected + 1],
+            ))?)
         } else {
             None
         };
         let client = match (&peers, peer) {
             (Some(peers), Some(peer)) => LabReportClient::configured(
-                peers, local_or_peer, peer, args[5 + offset].clone(), tls, identity, *pin.as_bytes(),
+                peers,
+                local_or_peer,
+                peer,
+                args[5 + offset].clone(),
+                tls,
+                identity,
+                *pin.as_bytes(),
             )?,
             (None, None) => {
-                let bind = if local_or_peer.is_ipv4() { "127.0.0.1:0" } else { "[::1]:0" };
+                let bind = if local_or_peer.is_ipv4() {
+                    "127.0.0.1:0"
+                } else {
+                    "[::1]:0"
+                };
                 let bind = bind.parse().map_err(|_| TransportError::Configuration)?;
-                LabReportClient::new(bind, local_or_peer, args[5].clone(), tls, identity, *pin.as_bytes())?
+                LabReportClient::new(
+                    bind,
+                    local_or_peer,
+                    args[5].clone(),
+                    tls,
+                    identity,
+                    *pin.as_bytes(),
+                )?
             }
             _ => return Err(TransportError::Configuration),
         };
-        let bytes = client.fetch_validated(destination, id, |payload| {
-            GuestReport::validate_encoded(payload).map_err(|_| TransportError::Policy)?;
-            if let Some(file) = destination_file {
-                file.publish(payload)?;
-            }
-            Ok(())
-        }).await?;
+        let bytes = client
+            .fetch_validated(destination, id, |payload| {
+                GuestReport::validate_encoded(payload).map_err(|_| TransportError::Policy)?;
+                if let Some(file) = destination_file {
+                    file.publish(payload)?;
+                }
+                Ok(())
+            })
+            .await?;
         if save {
             return Ok(());
         }
         let mut output = io::stdout().lock();
-        output.write_all(&bytes).and_then(|_| output.flush()).map_err(|_| TransportError::Io)
+        output
+            .write_all(&bytes)
+            .and_then(|_| output.flush())
+            .map_err(|_| TransportError::Io)
     }
 }
 
 #[cfg(target_os = "linux")]
 fn report_id(text: &str) -> Result<[u8; 16], mh_anp::TransportError> {
     use mh_anp::TransportError;
-    if text.len() != 32 || !text.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)) {
+    if text.len() != 32
+        || !text
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    {
         return Err(TransportError::Configuration);
     }
     let mut bytes = [0_u8; 16];
@@ -307,7 +423,6 @@ fn report_id(text: &str) -> Result<[u8; 16], mh_anp::TransportError> {
     Ok(bytes)
 }
 
-
 #[cfg(target_os = "linux")]
 fn read_report(source: &std::path::Path) -> Result<Vec<u8>, mh_anp::TransportError> {
     use anp_keys_aws_lc::files;
@@ -315,8 +430,12 @@ fn read_report(source: &std::path::Path) -> Result<Vec<u8>, mh_anp::TransportErr
     use mh_zero::conventional::GuestReport;
     let parent = files::open_private_dir(source.parent().ok_or(TransportError::Configuration)?)
         .map_err(|_| TransportError::Policy)?;
-    let name = source.file_name().and_then(|s| s.to_str()).ok_or(TransportError::Configuration)?;
-    let bytes = files::read_private(&parent, name, MAX_REPORT_BYTES).map_err(|_| TransportError::Policy)?;
+    let name = source
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or(TransportError::Configuration)?;
+    let bytes =
+        files::read_private(&parent, name, MAX_REPORT_BYTES).map_err(|_| TransportError::Policy)?;
     GuestReport::validate_encoded(&bytes).map_err(|_| TransportError::Policy)?;
     Ok(bytes)
 }
@@ -326,18 +445,34 @@ fn read_report(source: &std::path::Path) -> Result<Vec<u8>, mh_anp::TransportErr
 #[cfg(target_os = "linux")]
 async fn local_guest_report(args: &[String]) -> Result<Vec<u8>, mh_anp::TransportError> {
     use mh_anp::TransportError;
-    use mh_zero::{conventional::{Guest, GuestReport}, supervisor::GuestSupervisor};
+    use mh_zero::{
+        conventional::{Guest, GuestReport},
+        supervisor::GuestSupervisor,
+    };
     use std::{path::Path, time::Duration};
-    let memory = args[9].parse::<u16>().map_err(|_| TransportError::Configuration)?;
-    let seconds = args[10].parse::<u64>().map_err(|_| TransportError::Configuration)?;
-    let guest = Guest::configure(Path::new(&args[6]), Path::new(&args[7]), Path::new(&args[8]),
-        memory, Duration::from_secs(seconds)).map_err(|_| TransportError::Policy)?;
+    let memory = args[9]
+        .parse::<u16>()
+        .map_err(|_| TransportError::Configuration)?;
+    let seconds = args[10]
+        .parse::<u64>()
+        .map_err(|_| TransportError::Configuration)?;
+    let guest = Guest::configure(
+        Path::new(&args[6]),
+        Path::new(&args[7]),
+        Path::new(&args[8]),
+        memory,
+        Duration::from_secs(seconds),
+    )
+    .map_err(|_| TransportError::Policy)?;
     eprintln!("starting operator-authorized visible KVM guest");
     let report = tokio::task::spawn_blocking(move || {
         let mut supervisor = GuestSupervisor::new(1, u32::from(memory))?;
         let job = supervisor.start(Arc::new(guest))?;
         supervisor.wait(job)
-    }).await.map_err(|_| TransportError::Io)?.map_err(|_| TransportError::Io)?;
+    })
+    .await
+    .map_err(|_| TransportError::Io)?
+    .map_err(|_| TransportError::Io)?;
     let bytes = report.encode().map_err(|_| TransportError::Policy)?;
     GuestReport::validate_encoded(&bytes).map_err(|_| TransportError::Policy)?;
     Ok(bytes)

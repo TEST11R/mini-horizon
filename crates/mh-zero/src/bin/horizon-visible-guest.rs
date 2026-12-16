@@ -3,7 +3,10 @@
 #![forbid(unsafe_code)]
 #[cfg(target_os = "linux")]
 fn main() -> std::process::ExitCode {
-    use mh_zero::{conventional::{Guest, GuestExit}, supervisor::GuestSupervisor};
+    use mh_zero::{
+        conventional::{Guest, GuestExit},
+        supervisor::GuestSupervisor,
+    };
     use std::{path::Path, process::ExitCode, sync::atomic::AtomicBool, time::Duration};
 
     let mut args: Vec<_> = std::env::args_os().skip(1).collect();
@@ -45,24 +48,25 @@ fn main() -> std::process::ExitCode {
             .and_then(|mut supervisor| {
                 let id = supervisor.start(std::sync::Arc::new(guest))?;
                 supervisor.wait(id)
-            }).and_then(|report| {
-            if binary_report {
-                use std::io::Write;
-                let bytes = report.encode()?;
-                std::io::stdout().lock().write_all(&bytes)?;
-                return Ok(report.exit);
-            }
-            // Do not write raw guest escape sequences to the operator's
-            // terminal. The bounded byte evidence is escaped.
-            println!("console={:?}", String::from_utf8_lossy(&report.console));
-            println!(
-                "diagnostics={:?}",
-                String::from_utf8_lossy(&report.diagnostics)
-            );
-            println!("console_truncated={}", report.console_truncated);
-            println!("diagnostics_truncated={}", report.diagnostics_truncated);
-            Ok(report.exit)
-        })
+            })
+            .and_then(|report| {
+                if binary_report {
+                    use std::io::Write;
+                    let bytes = report.encode()?;
+                    std::io::stdout().lock().write_all(&bytes)?;
+                    return Ok(report.exit);
+                }
+                // Do not write raw guest escape sequences to the operator's
+                // terminal. The bounded byte evidence is escaped.
+                println!("console={:?}", String::from_utf8_lossy(&report.console));
+                println!(
+                    "diagnostics={:?}",
+                    String::from_utf8_lossy(&report.diagnostics)
+                );
+                println!("console_truncated={}", report.console_truncated);
+                println!("diagnostics_truncated={}", report.diagnostics_truncated);
+                Ok(report.exit)
+            })
     } else {
         guest.run(&cancel)
     };

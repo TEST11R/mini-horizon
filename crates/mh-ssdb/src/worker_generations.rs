@@ -75,10 +75,13 @@ impl WorkerGenerations {
         let key = self.key(tenant, worker);
         let previous = self.store.get(&key)?;
         let next = match &previous {
-            Some(raw) => Self::decode(raw)?.checked_add(1).ok_or(StoreError::Capacity)?,
+            Some(raw) => Self::decode(raw)?
+                .checked_add(1)
+                .ok_or(StoreError::Capacity)?,
             None => 1,
         };
-        self.store.compare_put(&key, previous.as_deref(), &next.to_be_bytes())?;
+        self.store
+            .compare_put(&key, previous.as_deref(), &next.to_be_bytes())?;
         Ok(next)
     }
 
@@ -138,7 +141,10 @@ mod tests {
         let worker = name("worker");
         assert_eq!(store.claim_next(&tenant, &worker), Ok(1));
         assert_eq!(store.claim_next(&tenant, &worker), Ok(2));
-        assert_eq!(store.require_current(&tenant, &worker, 1), Err(StoreError::Conflict));
+        assert_eq!(
+            store.require_current(&tenant, &worker, 1),
+            Err(StoreError::Conflict)
+        );
         assert_eq!(store.claim_next(&name("second"), &worker), Ok(1));
         let other = name("parallel");
         std::thread::scope(|scope| {
@@ -147,13 +153,19 @@ mod tests {
             let first = first.join().unwrap();
             // Both may serialize successfully; identical generations must
             // never be returned to separate connections.
-            assert!(matches!((first, second),
-                (Ok(1), Ok(2)) | (Ok(2), Ok(1))
-                | (Ok(1), Err(StoreError::Conflict))
-                | (Err(StoreError::Conflict), Ok(1))));
+            assert!(matches!(
+                (first, second),
+                (Ok(1), Ok(2))
+                    | (Ok(2), Ok(1))
+                    | (Ok(1), Err(StoreError::Conflict))
+                    | (Err(StoreError::Conflict), Ok(1))
+            ));
         });
         store.claim(&tenant, &worker, u64::MAX).unwrap();
-        assert_eq!(store.claim_next(&tenant, &worker), Err(StoreError::Capacity));
+        assert_eq!(
+            store.claim_next(&tenant, &worker),
+            Err(StoreError::Capacity)
+        );
         assert_eq!(store.require_current(&tenant, &worker, u64::MAX), Ok(()));
     }
 

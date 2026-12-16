@@ -32,9 +32,14 @@ pub fn configured_application_client(
         discovery::{Candidate, PeerDefinition, TransportKind},
         EndpointId, SCHEMA_VERSION,
     };
-    if local_pin == [0; 48] || peer_pin == [0; 48] || local_pin == peer_pin
-        || local.port() == 0 || peer.port() == 0 || local == peer
-        || server_name.is_empty() || server_name.len() > 253
+    if local_pin == [0; 48]
+        || peer_pin == [0; 48]
+        || local_pin == peer_pin
+        || local.port() == 0
+        || peer.port() == 0
+        || local == peer
+        || server_name.is_empty()
+        || server_name.len() > 253
     {
         return Err(TransportError::Configuration);
     }
@@ -45,16 +50,19 @@ pub fn configured_application_client(
     let tls = TlsCredentials::from_private_directory(&identity_directory.join("tls"))?;
     let entry = |pin, address| PeerDefinition {
         endpoint: EndpointId::from_pinned_bytes(pin),
-        candidates: vec![Candidate { priority: 1, transport: TransportKind::Quic, address }],
+        candidates: vec![Candidate {
+            priority: 1,
+            transport: TransportKind::Quic,
+            address,
+        }],
     };
     let peers = ConfiguredPeers::from_local_config(
-        SCHEMA_VERSION, vec![entry(local_pin, local), entry(peer_pin, peer)],
-    ).map_err(|_| TransportError::Configuration)?;
-    crate::ApplicationClient::configured(
-        &peers, local, peer, server_name, tls, identity, peer_pin,
+        SCHEMA_VERSION,
+        vec![entry(local_pin, local), entry(peer_pin, peer)],
     )
+    .map_err(|_| TransportError::Configuration)?;
+    crate::ApplicationClient::configured(&peers, local, peer, server_name, tls, identity, peer_pin)
 }
-
 
 /// Open the existing pinned application listener from a distinct local
 /// identity and independently configured peer. This explicit application
@@ -71,8 +79,12 @@ pub fn configured_application_server(
         discovery::{Candidate, PeerDefinition, TransportKind},
         EndpointId, SCHEMA_VERSION,
     };
-    if local_pin == [0; 48] || peer_pin == [0; 48] || local_pin == peer_pin
-        || local.port() == 0 || peer.port() == 0 || local == peer
+    if local_pin == [0; 48]
+        || peer_pin == [0; 48]
+        || local_pin == peer_pin
+        || local.port() == 0
+        || peer.port() == 0
+        || local == peer
     {
         return Err(TransportError::Configuration);
     }
@@ -83,14 +95,18 @@ pub fn configured_application_server(
     let tls = TlsCredentials::from_private_directory(&identity_directory.join("tls"))?;
     let entry = |pin, address| PeerDefinition {
         endpoint: EndpointId::from_pinned_bytes(pin),
-        candidates: vec![Candidate { priority: 1, transport: TransportKind::Quic, address }],
+        candidates: vec![Candidate {
+            priority: 1,
+            transport: TransportKind::Quic,
+            address,
+        }],
     };
     let peers = ConfiguredPeers::from_local_config(
-        SCHEMA_VERSION, vec![entry(local_pin, local), entry(peer_pin, peer)],
-    ).map_err(|_| TransportError::Configuration)?;
-    crate::ApplicationServer::bind_configured(
-        &peers, local, peer, tls, identity, peer_pin,
+        SCHEMA_VERSION,
+        vec![entry(local_pin, local), entry(peer_pin, peer)],
     )
+    .map_err(|_| TransportError::Configuration)?;
+    crate::ApplicationServer::bind_configured(&peers, local, peer, tls, identity, peer_pin)
 }
 
 /// Explicit loopback-only draft transport for a local operator. It performs
@@ -477,6 +493,18 @@ fn reviewed<T>(open: impl FnOnce() -> Result<T, TransportError>) -> Result<T, Tr
     open()
 }
 
+/// Accept only through the upstream pinned handshake. Remain closed even
+/// if an embedding supplies a draft endpoint obtained outside this adapter.
+pub async fn accept_routed<P: KeyProvider + Send + Sync + 'static>(
+    endpoint: &ConfiguredControlListener<P>,
+) -> Result<crate::routing::RoutedControl, TransportError> {
+    reviewed(|| Ok(()))?;
+    endpoint
+        .accept()
+        .await
+        .map(crate::routing::RoutedControl::new)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -525,16 +553,4 @@ mod tests {
             Err(TransportError::IdentityBindingPending)
         ));
     }
-}
-
-/// Accept only through the upstream pinned handshake. Remain closed even
-/// if an embedding supplies a draft endpoint obtained outside this adapter.
-pub async fn accept_routed<P: KeyProvider + Send + Sync + 'static>(
-    endpoint: &ConfiguredControlListener<P>,
-) -> Result<crate::routing::RoutedControl, TransportError> {
-    reviewed(|| Ok(()))?;
-    endpoint
-        .accept()
-        .await
-        .map(crate::routing::RoutedControl::new)
 }

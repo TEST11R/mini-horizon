@@ -104,9 +104,11 @@ impl<'a> AuthenticatedWorkerSession<'a> {
         if verified.session.now >= verified.session.authorized_until {
             return Err(WorkError::DestinationDenied);
         }
-        let tenant = BoundedName::parse(session.tenant).map_err(|_| WorkError::DestinationDenied)?;
+        let tenant =
+            BoundedName::parse(session.tenant).map_err(|_| WorkError::DestinationDenied)?;
         let worker = BoundedName::parse(session.agent).map_err(|_| WorkError::DestinationDenied)?;
-        verified.session.generation = generations.claim_next(&tenant, &worker)
+        verified.session.generation = generations
+            .claim_next(&tenant, &worker)
             .map_err(|_| WorkError::DestinationDenied)?;
         verified.generation_authority = GenerationAuthority::Claimed;
         Ok(verified)
@@ -173,9 +175,11 @@ impl<'a> WorkerConnection<'a> {
             return Err(WorkError::DestinationDenied);
         }
         Self::preflight(runtime, &proof)?;
-        let tenant = BoundedName::parse(session.tenant).map_err(|_| WorkError::DestinationDenied)?;
+        let tenant =
+            BoundedName::parse(session.tenant).map_err(|_| WorkError::DestinationDenied)?;
         let worker = BoundedName::parse(session.agent).map_err(|_| WorkError::DestinationDenied)?;
-        generations.claim(&tenant, &worker, session.generation)
+        generations
+            .claim(&tenant, &worker, session.generation)
             .map_err(|_| WorkError::DestinationDenied)?;
         proof.generation_authority = GenerationAuthority::Claimed;
         Self::admit_verified(runtime, generations, clock, proof)
@@ -197,9 +201,11 @@ impl<'a> WorkerConnection<'a> {
         }
         let mut proof = AuthenticatedWorkerSession::verify(session, authority, credential, clock)?;
         Self::preflight(runtime, &proof)?;
-        let tenant = BoundedName::parse(session.tenant).map_err(|_| WorkError::DestinationDenied)?;
+        let tenant =
+            BoundedName::parse(session.tenant).map_err(|_| WorkError::DestinationDenied)?;
         let worker = BoundedName::parse(session.agent).map_err(|_| WorkError::DestinationDenied)?;
-        proof.session.generation = generations.claim_next(&tenant, &worker)
+        proof.session.generation = generations
+            .claim_next(&tenant, &worker)
             .map_err(|_| WorkError::DestinationDenied)?;
         proof.generation_authority = GenerationAuthority::Claimed;
         Self::admit_verified(runtime, generations, clock, proof)
@@ -216,8 +222,13 @@ impl<'a> WorkerConnection<'a> {
         if now < proof.session.now || now >= proof.session.authorized_until {
             return Err(WorkError::DestinationDenied);
         }
-        runtime.lock().map_err(|_| WorkError::DestinationDenied)?
-            .check_connection_enrollment(WorkerSession { now, ..proof.session })
+        runtime
+            .lock()
+            .map_err(|_| WorkError::DestinationDenied)?
+            .check_connection_enrollment(WorkerSession {
+                now,
+                ..proof.session
+            })
     }
 
     fn admit_verified(
@@ -251,7 +262,11 @@ impl<'a> WorkerConnection<'a> {
         let result = (|| {
             let previous = self.session.ok_or(WorkError::DestinationDenied)?;
             let proof = AuthenticatedWorkerSession::verify_current_generation(
-                previous, authority, credential, self.clock, self.generations,
+                previous,
+                authority,
+                credential,
+                self.clock,
+                self.generations,
             )?;
             let refreshed = proof.session;
             self.runtime
@@ -277,18 +292,24 @@ impl<'a> WorkerConnection<'a> {
             if now < session.now || now >= session.authorized_until {
                 return Err(WorkError::DestinationDenied);
             }
-            let tenant = BoundedName::parse(session.tenant)
-                .map_err(|_| WorkError::DestinationDenied)?;
-            let agent = BoundedName::parse(session.agent)
-                .map_err(|_| WorkError::DestinationDenied)?;
-            self.generations.require_current(&tenant, &agent, session.generation)
+            let tenant =
+                BoundedName::parse(session.tenant).map_err(|_| WorkError::DestinationDenied)?;
+            let agent =
+                BoundedName::parse(session.agent).map_err(|_| WorkError::DestinationDenied)?;
+            self.generations
+                .require_current(&tenant, &agent, session.generation)
                 .map_err(|_| WorkError::DestinationDenied)?;
             let checked = self.clock.now_unix();
             if checked < now || checked >= session.authorized_until {
                 return Err(WorkError::DestinationDenied);
             }
-            let current = WorkerSession { now: checked, ..session };
-            self.runtime.lock().map_err(|_| WorkError::DestinationDenied)?
+            let current = WorkerSession {
+                now: checked,
+                ..session
+            };
+            self.runtime
+                .lock()
+                .map_err(|_| WorkError::DestinationDenied)?
                 .live_worker(current)?;
             self.session = Some(current);
             Ok(current)
@@ -305,7 +326,9 @@ impl<'a> WorkerConnection<'a> {
         let Some(session) = self.session.take() else {
             return Ok(());
         };
-        self.runtime.lock().map_err(|_| WorkError::DestinationDenied)?
+        self.runtime
+            .lock()
+            .map_err(|_| WorkError::DestinationDenied)?
             .disconnect_worker(session)
     }
 }
@@ -830,7 +853,10 @@ mod tests {
         // Fresh identity alone no longer authorizes the old generation.
         assert!(auth(next).is_ok());
         assert!(heartbeat_auth(next).is_err());
-        let newer = WorkerSession { generation: 5, ..next };
+        let newer = WorkerSession {
+            generation: 5,
+            ..next
+        };
         authority.0.set(false);
         assert!(heartbeat_auth(newer).is_err());
         authority.0.set(true);
@@ -845,15 +871,21 @@ mod tests {
 
         struct Authority(Cell<bool>);
         impl WorkflowWorkerAuthenticator for Authority {
-            fn authorize_worker(&self, _: &Identifier, _: &Identifier, digest: &str,
-                _: u64) -> Option<u64> {
-                (self.0.get() && digest == amf_contracts::sha256_digest(&[1; 16]))
-                    .then_some(19)
+            fn authorize_worker(
+                &self,
+                _: &Identifier,
+                _: &Identifier,
+                digest: &str,
+                _: u64,
+            ) -> Option<u64> {
+                (self.0.get() && digest == amf_contracts::sha256_digest(&[1; 16])).then_some(19)
             }
         }
         struct Clock(Cell<u64>);
         impl WorkflowClock for Clock {
-            fn now_unix(&self) -> u64 { self.0.get() }
+            fn now_unix(&self) -> u64 {
+                self.0.get()
+            }
         }
 
         let (r, session) = fixture();
@@ -865,9 +897,17 @@ mod tests {
             BoundedName::parse("connection-test").unwrap(),
         );
         let mut first = WorkerConnection::admit(
-            &runtime, &generations, &clock,
-            WorkerSession { generation: 4, ..session }, &authority, &[1; 16],
-        ).unwrap();
+            &runtime,
+            &generations,
+            &clock,
+            WorkerSession {
+                generation: 4,
+                ..session
+            },
+            &authority,
+            &[1; 16],
+        )
+        .unwrap();
         clock.0.set(11);
         first.heartbeat(&authority, &[1; 16]).unwrap();
         let old = first.current_session().unwrap();
@@ -876,35 +916,85 @@ mod tests {
         assert!(runtime.lock().unwrap().live_worker(old).is_err());
         authority.0.set(true);
         assert!(WorkerConnection::admit(
-            &runtime, &generations, &clock,
-            WorkerSession { generation: 4, ..session }, &authority, &[1; 16],
-        ).is_err());
+            &runtime,
+            &generations,
+            &clock,
+            WorkerSession {
+                generation: 4,
+                ..session
+            },
+            &authority,
+            &[1; 16],
+        )
+        .is_err());
         let mut second = WorkerConnection::admit(
-            &runtime, &generations, &clock,
-            WorkerSession { generation: 5, ..session }, &authority, &[1; 16],
-        ).unwrap();
+            &runtime,
+            &generations,
+            &clock,
+            WorkerSession {
+                generation: 5,
+                ..session
+            },
+            &authority,
+            &[1; 16],
+        )
+        .unwrap();
         let mut third = WorkerConnection::admit(
-            &runtime, &generations, &clock,
-            WorkerSession { generation: 6, ..session }, &authority, &[1; 16],
-        ).unwrap();
+            &runtime,
+            &generations,
+            &clock,
+            WorkerSession {
+                generation: 6,
+                ..session
+            },
+            &authority,
+            &[1; 16],
+        )
+        .unwrap();
         assert!(second.current_session().is_err());
         let current = third.current_session().unwrap();
         // A locally stale credential/control epoch must not spend the next
         // durable generation, even when the external Auth check succeeds.
         for invalid in [
-            WorkerSession { generation: 0, credential: session.credential + 1, ..session },
-            WorkerSession { generation: 0, control_generation: 0, ..session },
-            WorkerSession { generation: 0, tenant: "foreign", ..session },
+            WorkerSession {
+                generation: 0,
+                credential: session.credential + 1,
+                ..session
+            },
+            WorkerSession {
+                generation: 0,
+                control_generation: 0,
+                ..session
+            },
+            WorkerSession {
+                generation: 0,
+                tenant: "foreign",
+                ..session
+            },
         ] {
             assert!(WorkerConnection::admit_next(
-                &runtime, &generations, &clock, invalid, &authority, &[1; 16],
-            ).is_err());
+                &runtime,
+                &generations,
+                &clock,
+                invalid,
+                &authority,
+                &[1; 16],
+            )
+            .is_err());
         }
         assert!(WorkerConnection::admit(
-            &runtime, &generations, &clock,
-            WorkerSession { generation: 100, credential: session.credential + 1, ..session },
-            &authority, &[1; 16],
-        ).is_err());
+            &runtime,
+            &generations,
+            &clock,
+            WorkerSession {
+                generation: 100,
+                credential: session.credential + 1,
+                ..session
+            },
+            &authority,
+            &[1; 16],
+        )
+        .is_err());
         assert_eq!(third.current_session().unwrap().generation, 6);
         drop(second);
         assert!(runtime.lock().unwrap().live_worker(current).is_ok());
@@ -915,19 +1005,40 @@ mod tests {
         // A new process can re-admit without knowing the previous generation.
         let (restarted, _) = fixture();
         let restarted = Mutex::new(restarted);
-        let request = WorkerSession { generation: 0, ..session };
+        let request = WorkerSession {
+            generation: 0,
+            ..session
+        };
         authority.0.set(false);
         assert!(WorkerConnection::admit_next(
-            &restarted, &generations, &clock, request, &authority, &[1; 16],
-        ).is_err());
+            &restarted,
+            &generations,
+            &clock,
+            request,
+            &authority,
+            &[1; 16],
+        )
+        .is_err());
         authority.0.set(true);
         let mut next = WorkerConnection::admit_next(
-            &restarted, &generations, &clock, request, &authority, &[1; 16],
-        ).unwrap();
+            &restarted,
+            &generations,
+            &clock,
+            request,
+            &authority,
+            &[1; 16],
+        )
+        .unwrap();
         assert_eq!(next.current_session().unwrap().generation, 7);
         assert!(WorkerConnection::admit_next(
-            &restarted, &generations, &clock, session, &authority, &[1; 16],
-        ).is_err());
+            &restarted,
+            &generations,
+            &clock,
+            session,
+            &authority,
+            &[1; 16],
+        )
+        .is_err());
         next.disconnect().unwrap();
     }
 
@@ -1047,7 +1158,8 @@ mod tests {
         }
         impl DestinationGuard for Replace<'_> {
             fn authorize(&self, _: &InvocationScope) -> Result<(), DispatchError> {
-                self.generations.claim(self.tenant, self.agent, self.next)
+                self.generations
+                    .claim(self.tenant, self.agent, self.next)
                     .map_err(|_| DispatchError::GuardDenied)
             }
         }
@@ -1056,7 +1168,10 @@ mod tests {
         let replaced = workflow::WorkerDestination {
             custody: &other_custody,
             destination: &Replace {
-                generations: &other, tenant: &tenant, agent: &agent, next: s.generation + 1,
+                generations: &other,
+                tenant: &tenant,
+                agent: &agent,
+                next: s.generation + 1,
             },
             grants: unspent.as_durable(),
             open: &open,

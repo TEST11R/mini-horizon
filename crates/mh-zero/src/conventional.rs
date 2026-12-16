@@ -71,7 +71,8 @@ impl GuestReport {
         let flags = u8::from(success)
             | (u8::from(self.console_truncated) << 1)
             | (u8::from(self.diagnostics_truncated) << 2);
-        let mut bytes = Vec::with_capacity(REPORT_HEADER + self.console.len() + self.diagnostics.len());
+        let mut bytes =
+            Vec::with_capacity(REPORT_HEADER + self.console.len() + self.diagnostics.len());
         bytes.extend_from_slice(REPORT_MAGIC);
         bytes.push(kind);
         bytes.push(flags);
@@ -92,8 +93,10 @@ impl GuestReport {
     }
 
     fn parse_header(bytes: &[u8]) -> io::Result<(GuestExit, usize, u8)> {
-        if bytes.len() < REPORT_HEADER || bytes.len() > REPORT_HEADER + 2 * MAX_OUTPUT
-            || &bytes[..8] != REPORT_MAGIC || bytes[9] & !7 != 0
+        if bytes.len() < REPORT_HEADER
+            || bytes.len() > REPORT_HEADER + 2 * MAX_OUTPUT
+            || &bytes[..8] != REPORT_MAGIC
+            || bytes[9] & !7 != 0
         {
             return Err(invalid("invalid guest report header"));
         }
@@ -102,14 +105,21 @@ impl GuestReport {
         let code = i32::from_be_bytes(bytes[10..14].try_into().map_err(|_| invalid("exit code"))?);
         let console_len = u32::from_be_bytes([0, bytes[14], bytes[15], bytes[16]]) as usize;
         let diagnostics_len = u32::from_be_bytes([0, bytes[17], bytes[18], bytes[19]]) as usize;
-        if console_len > MAX_OUTPUT || diagnostics_len > MAX_OUTPUT
+        if console_len > MAX_OUTPUT
+            || diagnostics_len > MAX_OUTPUT
             || REPORT_HEADER + console_len + diagnostics_len != bytes.len()
         {
             return Err(invalid("invalid guest report lengths"));
         }
         let exit = match bytes[8] {
-            0 if success == (code == 0) => GuestExit::Exited { code: Some(code), success },
-            1 if code == 0 && !success => GuestExit::Exited { code: None, success: false },
+            0 if success == (code == 0) => GuestExit::Exited {
+                code: Some(code),
+                success,
+            },
+            1 if code == 0 && !success => GuestExit::Exited {
+                code: None,
+                success: false,
+            },
             2 if code == 0 && !success => GuestExit::TimedOut,
             3 if code == 0 && !success => GuestExit::Cancelled,
             _ => return Err(invalid("invalid guest report exit")),
@@ -129,7 +139,6 @@ impl GuestReport {
         })
     }
 }
-
 
 impl Guest {
     pub(crate) fn memory_mib(&self) -> u16 {
@@ -431,7 +440,10 @@ mod tests {
     #[test]
     fn guest_report_round_trip_and_exact_bounds() {
         let report = GuestReport {
-            exit: GuestExit::Exited { code: Some(0), success: true },
+            exit: GuestExit::Exited {
+                code: Some(0),
+                success: true,
+            },
             console: vec![0xff; MAX_OUTPUT],
             diagnostics: vec![0, 10, 27],
             console_truncated: true,
