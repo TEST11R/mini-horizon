@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "scope": "native SDK persistent workflow laboratory qualification",
+  "product_complete": false,
+  "base_revision": "87cd56cd7c004e4ffb59e9b65f32180fc767739f",
+  "parent_revision": "908f0bd8e1b6486f9344d9b1d3c2b7edaee9b55a",
+  "canonical_amf": "7de558f1e154516609ca80a6eebb870ed09536de",
+  "canonical_anp": "6f2b655b0bff0efe4d2a24af19ab16c7ff384a91",
+  "source_blobs": {
+    "application": "7d1450b0300f1753cbb395eee2c1753a4337222b",
+    "service": "77f60cb52c9bd889873f063891134c2787655ed7",
+    "tests": "048fc275fe4f7d925bfc3317cd026671bd2b0ac9"
+  },
+  "regressions": {
+    "passed": 43,
+    "failed": 0,
+    "ignored": 7
+  },
+  "native_cases": [
+    {
+      "name": "native_persistent_workflow_cycle",
+      "exit": 0,
+      "passed": 1,
+      "failed": 0,
+      "ignored": 0,
+      "filtered": 49,
+      "duration_seconds": 89.04,
+      "operations": 2,
+      "test_source_blob": "3d24fce368713e674d87071666377058306343a9"
+    },
+    {
+      "name": "native_persistent_caller_revocation_denies_completed_result",
+      "exit": 0,
+      "passed": 1,
+      "failed": 0,
+      "ignored": 0,
+      "filtered": 49,
+      "duration_seconds": 41.78,
+      "required_error": "ApplicationError::Denied"
+    },
+    {
+      "name": "native_persistent_worker_revocation_denies_completed_result",
+      "exit": 0,
+      "passed": 1,
+      "failed": 0,
+      "ignored": 0,
+      "filtered": 49,
+      "duration_seconds": 47.69,
+      "required_error": "ApplicationError::Denied"
+    }
+  ],
+  "clippy_exit": 0,
+  "unchanged_controls": [
+    "canonical ANP exchange deadline",
+    "120-second native test outer bound",
+    "native AMF grants and current authorization",
+    "SSDB durability and enrollment/wake limits",
+    "production activation gates"
+  ],
+  "qualification_limits": [
+    "laboratory principal adapters, not production Auth",
+    "paired local ANP transport, not final cross-host application qualification",
+    "ordinary executable runtime and installers remain open",
+    "exact published release qualification remains open"
+  ],
+  "native_behavior_application_blob": "fc4d6e77584f08ac1b5b0a05cc7867b03b102412",
+  "lint_only_cleanup": "u64 clone to copy; authorization comparison unchanged"
+}

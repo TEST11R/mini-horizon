@@ -47,19 +47,33 @@ impl IdempotentWorkflowAdapter for Read {
 #[tokio::test]
 #[ignore = "requires disposable SSDB and a pair of laboratory ANP identities"]
 async fn native_application_cycle() {
-    application_cycle(false).await;
+    application_cycle(false, None).await;
 }
 
 #[tokio::test]
 #[ignore = "requires disposable SSDB and paired laboratory ANP identities"]
 async fn native_persistent_workflow_cycle() {
-    application_cycle(true).await;
+    application_cycle(true, None).await;
 }
 
-async fn application_cycle(persistent: bool) {
+#[tokio::test]
+#[ignore = "requires disposable SSDB and paired laboratory ANP identities"]
+async fn native_persistent_caller_revocation_denies_completed_result() {
+    application_cycle(true, Some(false)).await;
+}
+
+#[tokio::test]
+#[ignore = "requires disposable SSDB and paired laboratory ANP identities"]
+async fn native_persistent_worker_revocation_denies_completed_result() {
+    application_cycle(true, Some(true)).await;
+}
+
+async fn application_cycle(persistent: bool, revocation: Option<bool>) {
     let diagnostic_start = std::time::Instant::now();
     let stage = |name: &str| eprintln!("native cycle stage={name} elapsed={:?}", diagnostic_start.elapsed());
     stage("identity-open");
+    let revoked = std::sync::atomic::AtomicBool::new(false);
+    let auth = CycleAuth { revoked: &revoked, worker_revocation: revocation == Some(true) };
     let dir = std::path::PathBuf::from(std::env::var_os("MH_ANP_FIXTURE").unwrap());
     let identity = |role: &str| {
         Arc::new(
@@ -182,7 +196,7 @@ async fn application_cycle(persistent: bool) {
         let guard = Guard(true);
         let services = WorkflowDispatchServices {
             registry: &registry,
-            authenticator: &CallerAuth,
+            authenticator: &auth,
             backend_authorizer: &AllowBackend,
             write_approver: &Approval(false),
             destination_guard: &guard,
@@ -193,7 +207,7 @@ async fn application_cycle(persistent: bool) {
         let (stop, stopped) = tokio::sync::watch::channel(false);
         let service = serve_workflow_until_stopped(
             &server, &runtime, &generations, s, &lab, &services,
-            &WorkerAuth, WORKER_CREDENTIAL, links, stopped,
+            &auth, WORKER_CREDENTIAL, links, stopped,
         );
         let owner = async {
             let mut outgoing = client.connect().await.unwrap();
@@ -224,25 +238,47 @@ async fn application_cycle(persistent: bool) {
                 ).unwrap();
                 lab.grants.insert(&mh_amf::grant_for(scope)).unwrap();
                 let (outcome, result) = tokio::sync::oneshot::channel();
+                let (ready, prepared) = tokio::sync::oneshot::channel();
                 assert!(link.jobs.send(GrantedWorkflowStep {
                     placement, open, caller: "callerA".into(), service: "inventory".into(),
                     nonce, policy_revision: 1, payload: b"item".to_vec(),
                     run: run.clone(), step: id("step-one"), lease_seconds: 45,
-                    caller_credential: CALLER_CREDENTIAL.to_vec(), outcome,
+                    caller_credential: CALLER_CREDENTIAL.to_vec(), ready: Some(ready), outcome,
                 }).await.is_ok());
-                assert_eq!(exchange(&mut outgoing, &route(), b"item").await.unwrap(), b"inventory");
-                result.await.unwrap().unwrap();
+                // Readiness does not grant authority or prove closure.
+                prepared.await.unwrap().unwrap();
+                assert_eq!(lab.store.get_run(&id("tenantA"), run).unwrap().unwrap().status,
+                    amf_core::workflow_runtime::WorkflowRunStatus::Succeeded);
+                // Readiness must not assert that final delivery/closure completed.
+                assert_ne!(runtime.lock().unwrap().scheduler.state(job),
+                    Some(mh_workload::JobState::Succeeded));
+                if revocation.is_some() {
+                    revoked.store(true, std::sync::atomic::Ordering::SeqCst);
+                }
+                let received = exchange(&mut outgoing, &route(), b"item").await;
+                let finished = result.await.unwrap();
+                if revocation.is_some() {
+                    assert!(received.is_err(), "revoked principal received a result");
+                    assert!(matches!(finished, Err(ApplicationError::Denied)), "revocation did not produce an authorization denial");
+                    assert_ne!(runtime.lock().unwrap().scheduler.state(job),
+                        Some(mh_workload::JobState::Succeeded));
+                    assert_eq!(lab.store.get_run(&id("tenantA"), run).unwrap().unwrap().status,
+                        amf_core::workflow_runtime::WorkflowRunStatus::Succeeded);
+                    break;
+                }
+                assert_eq!(received.unwrap(), b"inventory");
+                finished.unwrap();
                 assert_eq!(runtime.lock().unwrap().scheduler.state(job),
                     Some(mh_workload::JobState::Succeeded));
                 assert_eq!(lab.store.get_run(&id("tenantA"), run).unwrap().unwrap().status,
                     amf_core::workflow_runtime::WorkflowRunStatus::Succeeded);
             }
-            stop.send(true).unwrap();
+            if revocation.is_none() { stop.send(true).unwrap(); } else { let _ = stop.send(true); }
             outgoing.close();
             link.session
         };
         let (served, retired) = tokio::join!(service, owner);
-        assert_eq!(served.unwrap(), 2);
+        if revocation.is_some() { assert!(served.is_err()); } else { assert_eq!(served.unwrap(), 2); }
         assert!(runtime.lock().unwrap().place_worker_job(
             WorkerSession { now: clock.now_unix(), ..retired }, "read", 0, BTreeSet::new(), 1,
         ).is_err());
@@ -254,10 +290,10 @@ async fn application_cycle(persistent: bool) {
     let mut incoming = incoming.unwrap();
     let mut outgoing = outgoing.unwrap();
     let mut connection = WorkerConnection::admit_next(
-        &runtime, &generations, &clock, s, &WorkerAuth, WORKER_CREDENTIAL,
+        &runtime, &generations, &clock, s, &auth, WORKER_CREDENTIAL,
     ).unwrap();
     stage("generation-admitted");
-    connection.heartbeat(&WorkerAuth, WORKER_CREDENTIAL).unwrap();
+    connection.heartbeat(&auth, WORKER_CREDENTIAL).unwrap();
     let s = connection.current_session().unwrap();
     let p = {
         let mut r = runtime.lock().unwrap();
@@ -303,7 +339,7 @@ async fn application_cycle(persistent: bool) {
     };
     let services = WorkflowDispatchServices {
         registry: &registry,
-        authenticator: &CallerAuth,
+        authenticator: &auth,
         backend_authorizer: &AllowBackend,
         write_approver: &Approval(false),
         destination_guard: &guard,
@@ -317,7 +353,7 @@ async fn application_cycle(persistent: bool) {
             &mut incoming,
             &lab,
             &services,
-            &WorkerAuth,
+            &auth,
             WORKER_CREDENTIAL,
             CALLER_CREDENTIAL,
             &run,
@@ -577,4 +613,34 @@ fn admin(now_unix: u64) -> AuthenticatedWorkflowAdmin {
         now_unix,
     )
     .unwrap()
+}
+
+
+// These are lab principal adapters, not production Auth qualification.
+// The flag changes only after the test independently observes durable completion.
+struct CycleAuth<'a> {
+    revoked: &'a std::sync::atomic::AtomicBool,
+    worker_revocation: bool,
+}
+impl PrincipalAuthenticator for CycleAuth<'_> {
+    fn authenticate(&self, credential: &[u8], scope: &InvocationScope)
+        -> Result<PrincipalClaims, DispatchError> {
+        if !self.worker_revocation
+            && self.revoked.load(std::sync::atomic::Ordering::SeqCst)
+        {
+            return Err(DispatchError::AuthenticationDenied);
+        }
+        CallerAuth.authenticate(credential, scope)
+    }
+}
+impl WorkflowWorkerAuthenticator for CycleAuth<'_> {
+    fn authorize_worker(&self, tenant: &Identifier, worker: &Identifier,
+        digest: &str, now: u64) -> Option<u64> {
+        if self.worker_revocation
+            && self.revoked.load(std::sync::atomic::Ordering::SeqCst)
+        {
+            return None;
+        }
+        WorkerAuth.authorize_worker(tenant, worker, digest, now)
+    }
 }

@@ -305,7 +305,7 @@ impl<G: DestinationGuard> WorkerDestination<'_, G> {
             || end < checked
             || end >= scope.expires_at_unix
             || output.len() > MAX_APPLICATION_BYTES
-            || authentication.current().map_err(|_| Denied)? != (principal.clone(), version.clone())
+            || authentication.current().map_err(|_| Denied)? != (principal.clone(), version)
         {
             return Err(Denied);
         }
@@ -381,6 +381,33 @@ impl<G: DestinationGuard> WorkerDestination<'_, G> {
         H: IdempotentWorkflowAdapter,
         T: WorkflowWorkerAuthenticator,
     {
+        self.serve_laboratory_step_ready(
+            session, lab, services, authority, worker_secret, caller_secret,
+            run, step, lease_seconds, None,
+        ).await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn serve_laboratory_step_ready<A, B, W, H, T>(
+        &self,
+        session: &mut ApplicationServerSession,
+        lab: &LaboratoryWorkflow,
+        services: &WorkflowDispatchServices<'_, A, B, W, G, H>,
+        authority: &T,
+        worker_secret: &[u8],
+        caller_secret: &[u8],
+        run: &Identifier,
+        step: &Identifier,
+        lease_seconds: u64,
+        ready: Option<tokio::sync::oneshot::Sender<Result<(), ApplicationError>>>,
+    ) -> Result<(), ApplicationError>
+    where
+        A: PrincipalAuthenticator,
+        B: BackendAuthorizer,
+        W: WriteApprover,
+        H: IdempotentWorkflowAdapter,
+        T: WorkflowWorkerAuthenticator,
+    {
         let c = self.custody;
         if !std::ptr::eq(self.grants, lab.grants.as_durable()) {
             return Err(Denied);
@@ -390,18 +417,6 @@ impl<G: DestinationGuard> WorkerDestination<'_, G> {
         let mut scope = self.bound(start).map_err(|_| Denied)?;
         scope.argument_digest = sha256_digest(self.invocation.payload);
         if !std::ptr::eq(self.destination, services.destination_guard) {
-            return Err(Denied);
-        }
-        let mut stream = receive_exact(
-            session,
-            self.open,
-            self.invocation.payload,
-            start,
-            scope.expires_at_unix,
-        )
-        .await?;
-        let (tx, _) = stream.split();
-        if now() < start {
             return Err(Denied);
         }
         let auth = WorkerAuthority {
@@ -496,9 +511,49 @@ impl<G: DestinationGuard> WorkerDestination<'_, G> {
             .backend_authorizer
             .authorize(&claims, &scope, self.invocation.payload)
             .map_err(|_| Denied)?;
-        let disclosure =
+        let _disclosure_before_request =
             authenticate_workflow_worker(&auth, &scope.tenant, &id, worker_secret, now())
                 .map_err(|_| Denied)?;
+        // Notify only the local exact grant owner after authorized execution
+        // and durable completion. This is retrieval readiness, not an execution
+        // grant or independent closure proof.
+        if let Some(ready) = ready {
+            ready.send(Ok(())).map_err(|_| Denied)?;
+            tokio::task::yield_now().await;
+        }
+        // This operation was assigned locally with an exact native grant.
+        // The dispatch above still authenticates and authorizes execution;
+        // a transport request or queue acknowledgement is never its authority.
+        // Keep slow durable execution outside the bounded result stream. A
+        // lost request leaves the committed outcome in custody, never replayed.
+        let mut stream = receive_exact(
+            session,
+            self.open,
+            self.invocation.payload,
+            start,
+            scope.expires_at_unix,
+        )
+        .await?;
+        let (tx, _) = stream.split();
+        if now() < start {
+            return Err(Denied);
+        }
+        // A completed local operation is not permission to disclose its
+        // result. Reauthenticate both principals after the exact request.
+        let claims = services.authenticator.authenticate(caller_secret, &scope)
+            .map_err(|_| Denied)?;
+        if claims.tenant_id != scope.tenant
+            || claims.caller_id != scope.caller
+            || claims.app_router_id != lease.app_router
+        {
+            return Err(Denied);
+        }
+        services.backend_authorizer.authorize(
+            &claims, &scope, self.invocation.payload,
+        ).map_err(|_| Denied)?;
+        let disclosure = authenticate_workflow_worker(
+            &auth, &scope.tenant, &id, worker_secret, now(),
+        ).map_err(|_| Denied)?;
         let output = {
             let checked = c.current_generation(now()).ok_or(Denied)?;
             let mut runtime = c.runtime.lock().map_err(|_| Custody)?;

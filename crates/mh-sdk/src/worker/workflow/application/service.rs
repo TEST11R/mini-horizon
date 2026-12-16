@@ -34,6 +34,8 @@ pub struct GrantedWorkflowStep {
     pub step: Identifier,
     pub lease_seconds: u64,
     pub caller_credential: Vec<u8>,
+    /// Local result readiness only; neither admission nor authorization.
+    pub ready: Option<oneshot::Sender<Result<(), ApplicationError>>>,
     pub outcome: oneshot::Sender<Result<(), ApplicationError>>,
 }
 
@@ -49,6 +51,7 @@ impl GrantedWorkflowStep {
     }
     fn valid(&self) -> bool {
         !self.outcome.is_closed()
+            && self.ready.as_ref().is_some_and(|ready| !ready.is_closed())
             && self.nonce != [0; 16]
             && self.policy_revision != 0
             && (16..=4096).contains(&self.caller_credential.len())
@@ -104,6 +107,7 @@ impl WorkItem for GrantedWorkflowStep {
     fn valid(&self) -> bool { self.valid() }
     fn finish(mut self, result: Result<(), ApplicationError>) -> bool {
         self.caller_credential.fill(0);
+        if let Some(ready) = self.ready.take() { let _ = ready.send(Err(Denied)); }
         self.outcome.send(result).is_ok()
     }
 }
@@ -151,6 +155,7 @@ where
         runtime: &Mutex<Runtime>, generations: &WorkerGenerations,
         clock: &dyn WorkflowClock, session: WorkerSession<'_>, work: &mut GrantedWorkflowStep,
     ) -> Result<(), ApplicationError> {
+        let ready = work.ready.take().ok_or(Denied)?;
         let custody = WorkerCustody {
             runtime, placement: &work.placement, session, clock, generations,
         };
@@ -159,9 +164,9 @@ where
             grants: self.lab.grants().as_durable(),
             open: &work.open, invocation: work.invocation(),
         };
-        destination.serve_laboratory_step(
+        destination.serve_laboratory_step_ready(
             transport, self.lab, self.services, self.authority, self.worker_credential,
-            &work.caller_credential, &work.run, &work.step, work.lease_seconds,
+            &work.caller_credential, &work.run, &work.step, work.lease_seconds, Some(ready),
         ).await
     }
 }
